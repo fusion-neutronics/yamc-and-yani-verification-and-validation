@@ -98,8 +98,12 @@ def _parser() -> argparse.ArgumentParser:
     return ap
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
-    """Run the ``vv`` command line; return the exit status."""
+def main(argv: Optional[Sequence[str]] = None, config: Optional[Path] = None) -> int:
+    """Run the ``vv`` command line; return the exit status.
+
+    ``config`` names the ``vv.toml`` to use, for a repository that starts ``vv``
+    itself (``python vv plan ...``); by default it is the nearest one (:func:`find_config`).
+    """
     ap = _parser()
     args = ap.parse_args(argv)
     if args.command == "run":
@@ -110,7 +114,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             missing = [f"--{n}" for n in ("models", "libraries", "codes") if getattr(args, n) is None]
             ap.error(f"the following arguments are required: {', '.join(missing)} (or --release-check CODE)")
     try:
-        config = find_config(Path.cwd())
+        config = Path(config) if config is not None else find_config(Path.cwd())
         if args.command == "release":
             for tag in published.release(config.parent):
                 print(f"released {tag}")
