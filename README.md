@@ -22,7 +22,8 @@ experiments/
                                with FISPACT-II's results where the archive has them
 reference-codes/
   transport/<family>/<model>/  no measurement: OpenMC results to compare yamc with
-runners/                       builds each spec in OpenMC
+runners/                       builds each spec in OpenMC, and the OpenMC project
+                               vv.toml names
 packages/vv/                   the shared package (records, specs, vv plan/run/publish,
                                release check, site assets)
 tests/                         checks every stored record and spec
@@ -74,6 +75,31 @@ bands hold at any particle count. A spec moves the edges with
 `[grading] bands = [excellent, good, fair]`, so a band change is reviewed
 here, apart from the code it judges. Bins only one code scores in are reported
 in the grade's note, not graded.
+
+## Running
+
+`vv plan` shows what a run would do and what already has a record; `vv run`
+runs it, each code in its own environment, with a live display. Here they make
+the OpenMC references, filed beside each spec:
+
+```bash
+vv plan --models neutron/sphere --libraries endf-b8.1 --codes openmc==0.16.0
+VV_ITEMS=Fe56,Fe57 vv run --models neutron/sphere --libraries endf-b8.1 --codes openmc==0.16.0
+```
+
+yamc-and-yani's `vv/` runs the same specs with yamc. Both are a
+`vv.specproject.SpecProject`, so they run the same items on the same problems:
+
+- **Items** come from the library's OpenMC data and depletion chain (see
+  `vv.specproject`). `VV_ITEMS` narrows a run to some names, or to the first N.
+- **Libraries** are found below `$VV_NUCLEAR_DATA` (default `~/nuclear_data`),
+  or at `$VV_NUCLEAR_DATA_<LIBRARY>`; the chain is `chain.xml` there,
+  `$VV_CHAIN_<LIBRARY>`, or the one `openmc_data` ships.
+- **A job** (`python -m vv.job`) runs each item a record of this build does not
+  already hold, so a stopped run carries on where it stopped. A fixed model
+  runs once and files each cell's tallies as that cell's record.
+- **A code** runs in the current environment when that has the version asked
+  for, and otherwise in a cached environment built for it (`vv.environments`).
 
 ## Tests
 

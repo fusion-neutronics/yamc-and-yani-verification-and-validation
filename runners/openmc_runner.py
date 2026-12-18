@@ -12,6 +12,9 @@ returns, so the comparison never needs to know which code made them::
 and for a depletion model :func:`deplete` returns ``{"densities": [{nuclide:
 atom/b-cm}, ...]}``, the material at the end of each timestep.
 
+:func:`simulate` and :func:`identity` are what ``vv run`` calls (see
+:mod:`vv.job`).
+
 A scalar score's mean is a 0-d array, a spectrum's is one value per group, and a
 D1S spectrum's is one row per timestep. Each score is its own OpenMC tally, so
 OpenMC picks each score's estimator as it would alone.
@@ -20,6 +23,8 @@ OpenMC picks each score's estimator as it would alone.
 from __future__ import annotations
 
 import os
+import re
+import subprocess
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -27,6 +32,7 @@ from pathlib import Path
 import numpy as np
 import openmc
 import openmc.data
+from vv import records
 from vv.spec import Problem, fold_region
 
 
@@ -252,3 +258,18 @@ def deplete(problem: Problem, cross_sections: Path | str, chain_file: Path | str
                     timestep_units="s", chain_file=str(chain_file),
                 )[1:]
     return {"densities": [dict(m.get_nuclide_atom_densities()) for m in steps]}
+
+
+def identity() -> dict:
+    """The OpenMC build that runs: the version and commit its executable reports."""
+    out = subprocess.run(["openmc", "--version"], capture_output=True, text=True, check=True).stdout
+    version, commit = (m and m.group(1) for m in (re.search(r"OpenMC version (\S+)", out),
+                                                   re.search(r"Commit hash: (\S+)", out)))
+    return {"name": "openmc", "version": version, "commit": commit, "dirty": None, "binary_sha": None,
+            "backend": "cpu", "build_id": records.build_id(version, commit, None, None)}
+
+
+def simulate(problem: Problem, code: str = "openmc") -> dict:
+    """``problem``'s results on the library ``VV_CROSS_SECTIONS`` names, with the chain ``VV_CHAIN``."""
+    xs, chain = os.environ["VV_CROSS_SECTIONS"], os.environ.get("VV_CHAIN") or None
+    return deplete(problem, xs, chain) if problem.depletion is not None else run(problem, xs, chain)

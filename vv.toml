@@ -1,0 +1,2 @@
+# The project `vv plan` and `vv run` use in this repository: OpenMC references.
+project = "runners.project:PROJECT"
