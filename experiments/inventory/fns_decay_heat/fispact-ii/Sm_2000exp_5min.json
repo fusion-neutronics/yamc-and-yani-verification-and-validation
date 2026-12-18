@@ -1,0 +1,76 @@
+{
+ "schema": 1,
+ "library": null,
+ "code": "fispact-ii",
+ "item": "Sm/2000exp_5min",
+ "code_identity": {
+  "name": "fispact-ii",
+  "version": "CoNDERC FISPACT-II (TENDL-2017)",
+  "commit": null,
+  "dirty": null,
+  "binary_sha": null,
+  "backend": null,
+  "build_id": "conderc+sha3fe48153daff",
+  "source": {
+   "file": "benchmarks/fns_decay_heat/data/fns_data.json",
+   "sha256": "3fe48153daff02d503bb84e4cef8a50a31da8355a5778063f3507ac6758aee28"
+  }
+ },
+ "settings": {
+  "benchmark": "fns-decay-heat"
+ },
+ "settings_hash": "4075c3ec915ad759",
+ "run": {
+  "date": null,
+  "host": null,
+  "elapsed_seconds": null
+ },
+ "results": {
+  "time_unit": "minutes",
+  "times": [
+   0.85,
+   1.117,
+   1.367,
+   1.633,
+   2.067,
+   2.683,
+   3.283,
+   4.167,
+   5.283,
+   6.383,
+   8.017,
+   10.117,
+   12.233,
+   15.367,
+   19.417,
+   23.483,
+   27.6,
+   34.733,
+   44.85,
+   54.917
+  ],
+  "heat_uW_per_g": [
+   0.13122899999999998,
+   0.11156400000000001,
+   0.103104,
+   0.096909,
+   0.0889501,
+   0.0799853,
+   0.0730296,
+   0.0649719,
+   0.057201600000000005,
+   0.051186199999999994,
+   0.044071700000000005,
+   0.03689,
+   0.0311112,
+   0.0244158,
+   0.0180815,
+   0.0135545,
+   0.010267100000000001,
+   0.00658771,
+   0.00387814,
+   0.0026159
+  ],
+  "library": "TENDL-2017"
+ }
+}
