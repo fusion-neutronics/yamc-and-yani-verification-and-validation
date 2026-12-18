@@ -108,6 +108,14 @@ def test_fold_region_with_strings():
     assert out == "(-a & ~(+b | -c))"
 
 
+def test_grading_bands(tmp_path):
+    assert spec.load(_write(tmp_path, GOOD)).bands is None
+    assert spec.load(_write(tmp_path / "b", GOOD + "\n[grading]\nbands = [2, 4, 8]\n")).bands == (2.0, 4.0, 8.0)
+    for i, bad in enumerate(["bands = [3.0, 1.5, 5.0]", "bands = [1.5, 3.0]", "edges = [1.5, 3.0, 5.0]"]):
+        with pytest.raises(spec.SpecError, match="three increasing|unknown key"):
+            spec.load(_write(tmp_path / str(i), f"{GOOD}\n[grading]\n{bad}\n"))
+
+
 def _write(tmp_path, text):
     path = tmp_path / "family" / "model" / "spec.toml"
     path.parent.mkdir(parents=True)

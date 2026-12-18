@@ -18,7 +18,7 @@ environment (:class:`Code`), supplied by the project.
 """
 from __future__ import annotations
 
-from . import dashboard, progress, publish, records, release_check
+from . import dashboard, grading, progress, publish, records, release_check
 from .runner import (
     ALL,
     Code,
@@ -50,6 +50,7 @@ __all__ = [
     "RunResult",
     "SelectionError",
     "dashboard",
+    "grading",
     "plan",
     "progress",
     "publish",
