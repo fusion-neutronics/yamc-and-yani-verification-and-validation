@@ -1,0 +1,183 @@
+schema = 1
+title = "Neutron tokamak"
+summary = """
+A simple tokamak in its hall: a 14.06 MeV isotropic neutron source on a 300 cm
+ring inside a tungsten first wall, a lithium orthosilicate breeder blanket and a
+Eurofer central column, with four poloidal field coils in air and a concrete
+floor, walls and ceiling. Tests transport through many materials, large void and
+air regions and deep penetration, through the neutron flux spectrum in eight
+components. One run gives every component's record.
+"""
+libraries = ["endf-b8.1"]
+items = { kind = "cell" }
+transport = ["neutron"]
+
+[run]
+batches = 5
+seed = 1
+particles = { "endf-b8.1" = 2_000_000 }
+
+# The machine
+[surfaces]
+central_column = { kind = "cylinder", axis = "z", radius = 100.0 }
+inner = { kind = "sphere", radius = 480.0 }
+middle = { kind = "sphere", radius = 500.0 }
+outer = { kind = "sphere", radius = 600.0 }
+
+# The hall: concrete floor, walls and ceiling, with a gap to the vacuum boundary
+floor_top = { kind = "plane", axis = "z", offset = -650.0 }
+floor_bottom = { kind = "plane", axis = "z", offset = -950.0 }
+wall_in_xmin = { kind = "plane", axis = "x", offset = -1675.0 }
+wall_in_xmax = { kind = "plane", axis = "x", offset = 1675.0 }
+wall_in_ymin = { kind = "plane", axis = "y", offset = -1675.0 }
+wall_in_ymax = { kind = "plane", axis = "y", offset = 1675.0 }
+wall_out_xmin = { kind = "plane", axis = "x", offset = -1875.0 }
+wall_out_xmax = { kind = "plane", axis = "x", offset = 1875.0 }
+wall_out_ymin = { kind = "plane", axis = "y", offset = -1875.0 }
+wall_out_ymax = { kind = "plane", axis = "y", offset = 1875.0 }
+ceiling_bottom = { kind = "plane", axis = "z", offset = 1175.0 }
+ceiling_top = { kind = "plane", axis = "z", offset = 1325.0 }
+bound_xmin = { kind = "plane", axis = "x", offset = -1975.0, boundary = "vacuum" }
+bound_xmax = { kind = "plane", axis = "x", offset = 1975.0, boundary = "vacuum" }
+bound_ymin = { kind = "plane", axis = "y", offset = -1975.0, boundary = "vacuum" }
+bound_ymax = { kind = "plane", axis = "y", offset = 1975.0, boundary = "vacuum" }
+bound_zmin = { kind = "plane", axis = "z", offset = -1050.0, boundary = "vacuum" }
+bound_zmax = { kind = "plane", axis = "z", offset = 1425.0, boundary = "vacuum" }
+
+# Poloidal field coils: square sections 50 cm wide, centred at (r, z)
+# (150, 650), (150, -620), (650, 350) and (650, -350)
+pf1_in = { kind = "cylinder", axis = "z", radius = 125.0 }
+pf1_out = { kind = "cylinder", axis = "z", radius = 175.0 }
+pf1_top = { kind = "plane", axis = "z", offset = 675.0 }
+pf1_bottom = { kind = "plane", axis = "z", offset = 625.0 }
+pf2_in = { kind = "cylinder", axis = "z", radius = 125.0 }
+pf2_out = { kind = "cylinder", axis = "z", radius = 175.0 }
+pf2_top = { kind = "plane", axis = "z", offset = -595.0 }
+pf2_bottom = { kind = "plane", axis = "z", offset = -645.0 }
+pf3_in = { kind = "cylinder", axis = "z", radius = 625.0 }
+pf3_out = { kind = "cylinder", axis = "z", radius = 675.0 }
+pf3_top = { kind = "plane", axis = "z", offset = 375.0 }
+pf3_bottom = { kind = "plane", axis = "z", offset = 325.0 }
+pf4_in = { kind = "cylinder", axis = "z", radius = 625.0 }
+pf4_out = { kind = "cylinder", axis = "z", radius = 675.0 }
+pf4_top = { kind = "plane", axis = "z", offset = -325.0 }
+pf4_bottom = { kind = "plane", axis = "z", offset = -375.0 }
+
+[materials.tungsten]
+composition = { W = 1.0 }
+density = 19.3
+temperature = 294.0
+
+[materials.breeder]
+composition = { Li6 = 2.4, Li7 = 1.6, Si = 1.0, O = 4.0 }
+density = 2.4
+temperature = 294.0
+
+[materials.eurofer]
+composition = { Fe = 0.885, Cr = 0.094, W = 0.003, Mn = 0.004, C = 0.014 }
+density = 7.8
+temperature = 294.0
+
+[materials.magnet]
+composition = { Cu = 0.6, Nb = 0.3, Sn = 0.1 }
+density = 8.9
+temperature = 294.0
+
+[materials.concrete]
+composition = { O = 0.532, Si = 0.337, Al = 0.034, H = 0.023, Na = 0.016 }
+density = 2.3
+temperature = 294.0
+
+[materials.air]
+composition = { N = 0.7847, O = 0.2105 }
+density = 0.001225
+temperature = 294.0
+
+# Void cells have no material.
+[cells]
+central_column = { region = "-central_column & -outer", material = "eurofer" }
+firstwall = { region = "-middle & +inner & +central_column", material = "tungsten" }
+blanket = { region = "+middle & -outer & +central_column", material = "breeder" }
+inner_vessel = { region = "+central_column & -inner" }
+floor = { region = "+wall_out_xmin & -wall_out_xmax & +wall_out_ymin & -wall_out_ymax & -floor_top & +floor_bottom", material = "concrete" }
+bioshield_wall = { region = "+wall_out_xmin & -wall_out_xmax & +wall_out_ymin & -wall_out_ymax & (-wall_in_xmin | +wall_in_xmax | -wall_in_ymin | +wall_in_ymax) & -ceiling_bottom & +floor_top", material = "concrete" }
+bioshield_ceiling = { region = "+wall_out_xmin & -wall_out_xmax & +wall_out_ymin & -wall_out_ymax & -ceiling_top & +ceiling_bottom", material = "concrete" }
+void_gap_side = { region = "+bound_xmin & -bound_xmax & +bound_ymin & -bound_ymax & (-wall_out_xmin | +wall_out_xmax | -wall_out_ymin | +wall_out_ymax) & -ceiling_top & +floor_bottom" }
+void_gap_top = { region = "+bound_xmin & -bound_xmax & +bound_ymin & -bound_ymax & -bound_zmax & +ceiling_top" }
+void_gap_bottom = { region = "+bound_xmin & -bound_xmax & +bound_ymin & -bound_ymax & -floor_bottom & +bound_zmin" }
+air_a = { region = "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -ceiling_bottom & +pf1_top", material = "air" }
+air_b = { region = "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf1_top & +pf1_bottom & (+pf1_out | -pf1_in)", material = "air" }
+air_c = { region = "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf1_bottom & +pf3_top & +outer", material = "air" }
+air_d = { region = "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf3_top & +pf3_bottom & +outer & (+pf3_out | -pf3_in)", material = "air" }
+air_e = { region = "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf3_bottom & +pf4_top & +outer", material = "air" }
+air_f = { region = "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf4_top & +pf4_bottom & +outer & (+pf4_out | -pf4_in)", material = "air" }
+air_g = { region = "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf4_bottom & +pf2_top & +outer", material = "air" }
+air_h = { region = "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf2_top & +pf2_bottom & +outer & (+pf2_out | -pf2_in)", material = "air" }
+air_i = { region = "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf2_bottom & +floor_top", material = "air" }
+pf_coil_1 = { region = "+pf1_in & -pf1_out & -pf1_top & +pf1_bottom", material = "magnet" }
+pf_coil_2 = { region = "+pf2_in & -pf2_out & -pf2_top & +pf2_bottom", material = "magnet" }
+pf_coil_3 = { region = "+pf3_in & -pf3_out & -pf3_top & +pf3_bottom", material = "magnet" }
+pf_coil_4 = { region = "+pf4_in & -pf4_out & -pf4_top & +pf4_bottom", material = "magnet" }
+
+[source]
+particle = "neutron"
+ring = { radius = 300.0, z = 0.0 }
+direction = "isotropic"
+energies = [14.06e6]
+probabilities = [1.0]
+
+[[tallies]]
+name = "central_column"
+cell = "central_column"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "firstwall"
+cell = "firstwall"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "blanket"
+cell = "blanket"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "inner_vessel"
+cell = "inner_vessel"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "pf_coil_1"
+cell = "pf_coil_1"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "pf_coil_2"
+cell = "pf_coil_2"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "pf_coil_3"
+cell = "pf_coil_3"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "pf_coil_4"
+cell = "pf_coil_4"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"

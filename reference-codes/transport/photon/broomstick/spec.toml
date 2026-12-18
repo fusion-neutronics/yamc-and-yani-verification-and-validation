@@ -1,0 +1,67 @@
+schema = 1
+title = "Photon broomstick"
+summary = """
+A 1 MeV isotropic point photon source at the centre of a rod of one element at
+1 g/cm3, 1 cm in radius and 100 cm long, with a vacuum boundary. Where the sphere
+makes many collisions, the rod lets most photons out after a few, so it tests the
+first collisions: the flux, its spectrum and the coherent, incoherent,
+photoelectric and pair-production rates.
+"""
+libraries = ["endf-b8.1", "fendl-3.2d"]
+items = { kind = "element", select = "all" }
+transport = ["photon"]
+
+[run]
+batches = 10
+seed = 1
+particles = { "endf-b8.1" = 5_000_000, "fendl-3.2d" = 500_000 }
+
+[surfaces.side]
+kind = "cylinder"
+axis = "z"
+radius = 1.0
+boundary = "vacuum"
+
+[surfaces.bottom]
+kind = "plane"
+axis = "z"
+offset = -50.0
+boundary = "vacuum"
+
+[surfaces.top]
+kind = "plane"
+axis = "z"
+offset = 50.0
+boundary = "vacuum"
+
+[materials.item]
+composition = { "{item}" = 1.0 }
+density = 1.0
+temperature = 294.0
+
+[cells.rod]
+region = "-side & +bottom & -top"
+material = "item"
+
+[source]
+particle = "photon"
+position = [0.0, 0.0, 0.0]
+direction = "isotropic"
+energies = [1.0e6]
+probabilities = [1.0]
+
+[[tallies]]
+name = "photon"
+cell = "rod"
+particles = ["photon"]
+scores = ["flux", "coherent-scatter", "incoherent-scatter", "photoelectric", "pair-production"]
+
+[[tallies]]
+name = "photon_spectrum"
+cell = "rod"
+particles = ["photon"]
+scores = ["flux"]
+# CCFE-24-PHOTON, written out because OpenMC does not know it by name.
+energy_bins = [1.0e3, 5.0e3, 1.0e4, 2.0e4, 5.0e4, 1.0e5, 2.0e5, 3.0e5, 4.0e5,
+               5.0e5, 5.11e5, 6.0e5, 8.0e5, 1.0e6, 1.5e6, 2.0e6, 3.0e6, 4.0e6,
+               5.0e6, 6.0e6, 8.0e6, 1.0e7, 1.2e7, 1.5e7, 2.0e7]

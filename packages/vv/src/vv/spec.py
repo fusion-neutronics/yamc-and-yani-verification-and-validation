@@ -7,7 +7,7 @@ concrete for one library, item and variant: the :class:`Problem` a builder
 turns into a model, and whose :meth:`~Problem.settings` fingerprint the records.
 
 Units: lengths in cm, energies in eV, densities in g/cm3, temperatures in K,
-times in s.
+times in s, volumes in cm3, source rates in particles/s, fluxes in n/cm2/s.
 
 A spec file holds::
 
@@ -15,7 +15,7 @@ A spec file holds::
     title = "..."                     # one line
     summary = "..."                   # what the model is and what it tests
     libraries = ["endf-b8.1", ...]
-    items = {kind = "nuclide", select = "all"}
+    items = {kind = "nuclide", select = "all"}   # or {kind = "cell"}: a fixed model
     transport = ["neutron"]           # the particles transported
 
     [run]                             batches, seed, particles = {library = n},
@@ -24,23 +24,50 @@ A spec file holds::
                                       separately and filed under its own code
                                       name, e.g. electron_treatment = ["led", "ttb"]
     [surfaces.<name>]                 kind = sphere | cylinder | plane, boundary
-    [materials.<name>]                composition, density, temperature
+    [materials.<name>]                composition, fractions = "atom" | "mass",
+                                      density, temperature
     [cells.<name>]                    region, material
-    [source]                          particle, position, direction, energies, probabilities
-    [[tallies]]                       name, cell, particles, scores, reactions, energy bins
+    [source] or [[source]]            particle; position = [x, y, z] or
+                                      ring = {radius, z} (about the z axis);
+                                      direction = "isotropic" or [u, v, w];
+                                      energies (discrete) or energy_bins
+                                      (histogram), with probabilities; strength
+    [[tallies]]                       name, cell or surface, particles, scores,
+                                      reactions, energy bins
+    [depletion]                       material, volume, timesteps, and either
+                                      source_rates (transport-coupled) or
+                                      flux = {energy_bins, values} and flux_scale
+                                      (flux-driven: no transport, so no run,
+                                      surfaces, cells, source or tallies)
 
-``"{item}"`` in a material's composition stands for the item being run.
+``"{item}"`` in a material's composition stands for the item being run: a
+nuclide or element model runs once per item. A fixed model (``kind = "cell"``)
+has no ``"{item}"`` and runs once; its items are the cells its tallies score
+in, and each is filed as its own record.
 
 Regions are written as half-spaces of named surfaces: ``-s`` is inside or below
 ``s``, ``+s`` outside or above it, joined by ``&`` (intersection), ``|``
 (union) and ``~`` (complement), with parentheses. :func:`fold_region` walks a
 parsed region with each code's own operations.
 
+Several sources (``[[source]]``) are sampled in proportion to their
+``strength`` (default 1), and results are per unit strength: with a neutron
+source of strength 1 and its gammas at 0.0862, they are per source neutron.
+
 A tally gives one result per score, summed over its ``particles`` and over its
 cell, and per energy group when it has ``group_structure`` or ``energy_bins``.
+A tally on a ``surface`` scores ``current``: the particles crossing it from its
+``-`` side to its ``+`` side, less those crossing back, by their energy as they
+cross. On a vacuum boundary none cross back, so it is the leakage.
 ``reactions = true`` adds a score for every reaction MT the item's evaluation
 has, apart from ``exclude_mts``; the builder reads that list from the library,
 so :meth:`Problem.tally_scores` takes it as an argument.
+
+A depletion model reports the nuclide densities (atom/b-cm) of one material at
+the end of each timestep. Transport-coupled, it re-runs the model's transport
+at each irradiating step, with the source emitting ``source_rates`` particles
+per second. Flux-driven, the material sits in ``flux`` scaled by each step's
+``flux_scale``, and nothing is transported.
 """
 
 from __future__ import annotations
@@ -61,12 +88,15 @@ else:  # pragma: no cover
 SCHEMA = 1
 ITEM = "{item}"
 PARTICLES = ("neutron", "photon", "electron", "positron")
-ITEM_KINDS = ("nuclide", "element")
+ITEM_KINDS = ("nuclide", "element", "cell")
 # all: every item the library has data for, for the source particle.
 # activates: the nuclides whose activation products emit decay photons.
-ITEM_SELECTIONS = ("all", "activates")
+# stable: the nuclides the library's depletion chain holds as stable.
+# A list names the items instead.
+ITEM_SELECTIONS = ("all", "activates", "stable")
 SURFACE_PARAMS = {"sphere": {"radius", "center"}, "cylinder": {"radius", "axis"}, "plane": {"axis", "offset"}}
 BOUNDARIES = ("transmission", "vacuum")
+FRACTIONS = ("atom", "mass")
 VARIANTS = ("electron_treatment",)
 ELECTRON_TREATMENTS = ("led", "ttb")
 
@@ -87,9 +117,10 @@ class Surface:
 
 @dataclass(frozen=True)
 class Material:
-    composition: dict[str, float]  # nuclide or element -> atom fraction
+    composition: dict[str, float]  # nuclide or element -> fraction
     density: float
     temperature: float
+    fractions: str = "atom"
 
 
 @dataclass(frozen=True)
@@ -105,16 +136,20 @@ class Cell:
 @dataclass(frozen=True)
 class Source:
     particle: str
-    position: tuple[float, float, float]
-    direction: str
-    energies: tuple[float, ...]
-    probabilities: tuple[float, ...]
+    energies: tuple[float, ...]  # discrete lines, or a histogram's edges
+    probabilities: tuple[float, ...]  # per line, or per histogram bin
+    histogram: bool = False
+    strength: float = 1.0
+    position: tuple[float, float, float] | None = None  # a point, or
+    ring: tuple[float, float] | None = None  # (radius, z): a ring about the z axis
+    direction: tuple[float, float, float] | None = None  # None: isotropic
 
 
 @dataclass(frozen=True)
 class Tally:
     name: str
-    cell: str
+    cell: str | None  # a cell tally, or
+    surface: str | None  # a surface-current tally
     particles: tuple[str, ...]
     scores: tuple[str, ...] = ()
     reactions: bool = False
@@ -132,12 +167,29 @@ class DecayPhotons:
 
 
 @dataclass(frozen=True)
+class Depletion:
+    """A material's nuclide densities through a schedule: transport-coupled or flux-driven."""
+
+    material: str
+    volume: float
+    timesteps: tuple[float, ...]
+    source_rates: tuple[float, ...] | None = None  # coupled
+    flux_bins: tuple[float, ...] | None = None  # flux-driven: group edges
+    flux: tuple[float, ...] | None = None  # flux-driven: per group, while irradiating
+    flux_scale: tuple[float, ...] | None = None  # flux-driven: per timestep
+
+    @property
+    def coupled(self) -> bool:
+        return self.source_rates is not None
+
+
+@dataclass(frozen=True)
 class Problem:
     """One spec made concrete: a library, an item and a variant."""
 
     model: str
     library: str
-    item: str
+    item: str | None  # None for a fixed model
     transport: tuple[str, ...]
     batches: int
     particles: int
@@ -147,8 +199,9 @@ class Problem:
     surfaces: dict[str, Surface]
     materials: dict[str, Material]
     cells: dict[str, Cell]
-    source: Source
+    sources: tuple[Source, ...]  # none for a flux-driven depletion
     tallies: tuple[Tally, ...]
+    depletion: Depletion | None = None
 
     def settings(self) -> dict:
         """Everything that defines the run, for the record's settings fingerprint."""
@@ -169,7 +222,7 @@ class Spec:
     summary: str
     libraries: tuple[str, ...]
     item_kind: str
-    item_select: str
+    item_select: str | tuple[str, ...] | None  # a selection, the items themselves, or None for a fixed model
     transport: tuple[str, ...]
     batches: int
     particles: dict[str, int]
@@ -179,8 +232,17 @@ class Spec:
     surfaces: dict[str, Surface]
     materials: dict[str, Material]
     cells: dict[str, Cell]
-    source: Source
+    sources: tuple[Source, ...]
     tallies: tuple[Tally, ...] = field(default=())
+    depletion: Depletion | None = None
+
+    @property
+    def fixed(self) -> bool:
+        return self.item_kind == "cell"
+
+    def cells_tallied(self) -> list[str]:
+        """A fixed model's items: the cells its tallies score in, in tally order."""
+        return list(dict.fromkeys(t.cell for t in self.tallies if t.cell))
 
     def variant_list(self) -> list[dict[str, str]]:
         """Every combination of the variants, ``[{}]`` when there are none."""
@@ -192,9 +254,13 @@ class Spec:
         """The name a code's results are filed under for one variant, e.g. ``openmc-led``."""
         return "-".join([code, *(variant[k] for k in sorted(variant))])
 
-    def problem(self, library: str, item: str, **variant: str) -> Problem:
+    def problem(self, library: str, item: str | None = None, **variant: str) -> Problem:
+        if (item is None) != self.fixed:
+            raise SpecError(f"{self.model}: " + ("a fixed model takes no item" if self.fixed else "give an item"))
         if library not in self.libraries:
             raise SpecError(f"{self.model}: no library {library!r}; the spec has {list(self.libraries)}")
+        if isinstance(self.item_select, tuple) and item not in self.item_select:
+            raise SpecError(f"{self.model}: no item {item!r}; the spec has {list(self.item_select)}")
         if variant not in self.variant_list():
             raise SpecError(f"{self.model}: no variant {variant!r}; the spec has {self.variant_list()}")
         materials = {
@@ -203,10 +269,10 @@ class Spec:
         }
         return Problem(
             model=self.model, library=library, item=item, transport=self.transport,
-            batches=self.batches, particles=self.particles[library], seed=self.seed,
+            batches=self.batches, particles=self.particles.get(library, 0), seed=self.seed,
             electron_treatment=variant.get("electron_treatment"), decay_photons=self.decay_photons,
             surfaces=self.surfaces, materials=materials, cells=self.cells,
-            source=self.source, tallies=self.tallies,
+            sources=self.sources, tallies=self.tallies, depletion=self.depletion,
         )
 
 
@@ -322,31 +388,109 @@ def _surface(name: str, t: dict) -> Surface:
 
 def _material(name: str, t: dict) -> Material:
     where = f"materials.{name}"
-    _only(t, {"composition", "density", "temperature"}, where)
+    _only(t, {"composition", "fractions", "density", "temperature"}, where)
     composition = {str(k): float(v) for k, v in _need(t, "composition", where).items()}
-    return Material(composition, float(_need(t, "density", where)), float(_need(t, "temperature", where)))
+    return Material(composition, float(_need(t, "density", where)), float(_need(t, "temperature", where)),
+                    _one_of(t.get("fractions", "atom"), FRACTIONS, f"{where}.fractions"))
 
 
-def _tally(i: int, t: dict, cells: dict) -> Tally:
+def _increasing(values, where: str) -> tuple[float, ...]:
+    values = tuple(map(float, values))
+    if list(values) != sorted(set(values)):
+        raise SpecError(f"{where} must increase")
+    return values
+
+
+def _depletion(t: dict, materials: dict) -> Depletion:
+    where = "depletion"
+    _only(t, {"material", "volume", "timesteps", "source_rates", "flux", "flux_scale"}, where)
+    material = _need(t, "material", where)
+    if material not in materials:
+        raise SpecError(f"{where}: no material {material!r}")
+    timesteps = tuple(map(float, _need(t, "timesteps", where)))
+    if ("source_rates" in t) == ("flux" in t):
+        raise SpecError(f"{where}: give source_rates (transport-coupled) or flux (flux-driven)")
+    d = Depletion(material=material, volume=float(_need(t, "volume", where)), timesteps=timesteps)
+    if "source_rates" in t:
+        _only(t, {"material", "volume", "timesteps", "source_rates"}, where)
+        d = replace(d, source_rates=tuple(map(float, t["source_rates"])))
+        steps = d.source_rates
+    else:
+        f = _only(t["flux"], {"energy_bins", "values"}, f"{where}.flux")
+        d = replace(d, flux_bins=_increasing(_need(f, "energy_bins", f"{where}.flux"), f"{where}.flux.energy_bins"),
+                    flux=tuple(map(float, _need(f, "values", f"{where}.flux"))),
+                    flux_scale=tuple(map(float, _need(t, "flux_scale", where))))
+        if len(d.flux) != len(d.flux_bins) - 1:
+            raise SpecError(f"{where}.flux: one value per group, between each pair of energy_bins")
+        steps = d.flux_scale
+    if len(steps) != len(timesteps):
+        raise SpecError(f"{where}: one {'source rate' if d.coupled else 'flux scale'} per timestep")
+    return d
+
+
+def _source(s: dict, transport: tuple, where: str = "source") -> Source:
+    _only(s, {"particle", "position", "ring", "direction", "energies", "energy_bins", "probabilities", "strength"},
+          where)
+    if ("position" in s) == ("ring" in s):
+        raise SpecError(f"{where}: give position or ring")
+    if ("energies" in s) == ("energy_bins" in s):
+        raise SpecError(f"{where}: give energies (discrete) or energy_bins (a histogram)")
+    direction = _need(s, "direction", where)
+    if direction != "isotropic":
+        if len(direction) != 3 or not any(direction):
+            raise SpecError(f"{where}.direction: 'isotropic' or a vector [u, v, w]")
+        norm = sum(d * d for d in direction) ** 0.5
+        direction = tuple(float(d) / norm for d in direction)
+    ring = None
+    if "ring" in s:
+        r = _only(s["ring"], {"radius", "z"}, f"{where}.ring")
+        ring = (float(_need(r, "radius", f"{where}.ring")), float(r.get("z", 0.0)))
+    histogram = "energy_bins" in s
+    source = Source(
+        particle=_one_of(_need(s, "particle", where), transport, f"{where}.particle"),
+        energies=_increasing(s["energy_bins"], f"{where}.energy_bins") if histogram
+        else tuple(map(float, s["energies"])),
+        probabilities=tuple(map(float, _need(s, "probabilities", where))),
+        histogram=histogram, strength=float(s.get("strength", 1.0)),
+        position=tuple(map(float, s["position"])) if "position" in s else None,
+        ring=ring, direction=None if direction == "isotropic" else direction,
+    )
+    if len(source.probabilities) != len(source.energies) - histogram:
+        raise SpecError(f"{where}: one probability per " + ("histogram bin" if histogram else "energy"))
+    if source.strength <= 0:
+        raise SpecError(f"{where}.strength must be positive")
+    return source
+
+
+def _tally(i: int, t: dict, cells: dict, surfaces: dict) -> Tally:
     where = f"tallies[{i}]"
     _only(t, {f.name for f in Tally.__dataclass_fields__.values()}, where)
+    if ("cell" in t) == ("surface" in t):
+        raise SpecError(f"{where}: give a cell or a surface")
     tally = Tally(
-        name=_need(t, "name", where), cell=_need(t, "cell", where),
+        name=_need(t, "name", where), cell=t.get("cell"), surface=t.get("surface"),
         particles=tuple(_need(t, "particles", where)), scores=tuple(t.get("scores", ())),
         reactions=bool(t.get("reactions", False)), exclude_mts=tuple(int(m) for m in t.get("exclude_mts", ())),
         group_structure=t.get("group_structure"),
         energy_bins=tuple(float(e) for e in t["energy_bins"]) if "energy_bins" in t else None,
     )
-    if tally.cell not in cells:
+    if tally.cell is not None and tally.cell not in cells:
         raise SpecError(f"{where}: no cell {tally.cell!r}")
+    if tally.surface is not None:
+        if tally.surface not in surfaces:
+            raise SpecError(f"{where}: no surface {tally.surface!r}")
+        if tally.scores != ("current",) or tally.reactions:
+            raise SpecError(f"{where}: a surface tally scores current alone")
+    elif "current" in tally.scores:
+        raise SpecError(f"{where}: current is scored on a surface")
     for p in tally.particles:
         _one_of(p, PARTICLES, f"{where}.particles")
     if not (tally.scores or tally.reactions):
         raise SpecError(f"{where}: give scores, reactions = true, or both")
     if tally.group_structure and tally.energy_bins:
         raise SpecError(f"{where}: give group_structure or energy_bins, not both")
-    if tally.energy_bins and list(tally.energy_bins) != sorted(set(tally.energy_bins)):
-        raise SpecError(f"{where}: energy_bins must increase")
+    if tally.energy_bins:
+        _increasing(tally.energy_bins, f"{where}: energy_bins")
     return tally
 
 
@@ -359,11 +503,39 @@ def load(path: Path | str, model: str | None = None) -> Spec:
         t = tomllib.load(f)
     where = str(path)
     _only(t, {"schema", "title", "summary", "libraries", "items", "transport", "run", "variants",
-              "surfaces", "materials", "cells", "source", "tallies"}, where)
+              "surfaces", "materials", "cells", "source", "tallies", "depletion"}, where)
     if t.get("schema") != SCHEMA:
         raise SpecError(f"{where}: schema must be {SCHEMA}")
     libraries = tuple(_need(t, "libraries", where))
     items = _only(_need(t, "items", where), {"kind", "select"}, "items")
+    item_kind = _one_of(_need(items, "kind", "items"), ITEM_KINDS, "items.kind")
+    if item_kind == "cell":
+        _only(items, {"kind"}, "items")
+        item_select = None
+    else:
+        item_select = _need(items, "select", "items")
+        if isinstance(item_select, list):
+            if not item_select or not all(isinstance(x, str) for x in item_select):
+                raise SpecError("items.select: a selection or a list of item names")
+            item_select = tuple(item_select)
+        else:
+            _one_of(item_select, ITEM_SELECTIONS, "items.select")
+    materials = {n: _material(n, m) for n, m in _need(t, "materials", where).items()}
+    uses_item = any(ITEM in m.composition for m in materials.values())
+    if uses_item == (item_kind == "cell"):
+        raise SpecError(f"{where}: " + ("a fixed model (kind = 'cell') has no '{item}'" if uses_item
+                                        else "no material has '{item}'; a fixed model has items.kind = 'cell'"))
+    depletion = _depletion(t["depletion"], materials) if "depletion" in t else None
+    common = dict(model=model, title=_need(t, "title", where), summary=_need(t, "summary", where),
+                  libraries=libraries, item_kind=item_kind, item_select=item_select,
+                  materials=materials, depletion=depletion)
+    if depletion is not None and not depletion.coupled:
+        transported = {"transport", "run", "variants", "surfaces", "cells", "source", "tallies"} & set(t)
+        if transported:
+            raise SpecError(f"{where}: a flux-driven depletion transports nothing, so it has no {sorted(transported)}")
+        return Spec(**common, transport=(), batches=0, particles={}, seed=0, decay_photons=None, variants={},
+                    surfaces={}, cells={}, sources=())
+
     transport = tuple(_one_of(p, PARTICLES, "transport") for p in _need(t, "transport", where))
 
     run = _only(_need(t, "run", where), {"batches", "seed", "particles", "decay_photons"}, "run")
@@ -383,7 +555,6 @@ def load(path: Path | str, model: str | None = None) -> Spec:
         _one_of(v, ELECTRON_TREATMENTS, "variants.electron_treatment")
 
     surfaces = {n: _surface(n, s) for n, s in _need(t, "surfaces", where).items()}
-    materials = {n: _material(n, m) for n, m in _need(t, "materials", where).items()}
     cells = {}
     for n, c in _need(t, "cells", where).items():
         _only(c, {"region", "material"}, f"cells.{n}")
@@ -395,28 +566,24 @@ def load(path: Path | str, model: str | None = None) -> Spec:
             raise SpecError(f"cells.{n}: no material {cell.material!r}")
         cells[n] = cell
 
-    s = _only(_need(t, "source", where), {"particle", "position", "direction", "energies", "probabilities"}, "source")
-    source = Source(
-        particle=_one_of(_need(s, "particle", "source"), transport, "source.particle"),
-        position=tuple(map(float, _need(s, "position", "source"))),
-        direction=_one_of(_need(s, "direction", "source"), ("isotropic",), "source.direction"),
-        energies=tuple(map(float, _need(s, "energies", "source"))),
-        probabilities=tuple(map(float, _need(s, "probabilities", "source"))),
-    )
-    if len(source.energies) != len(source.probabilities):
-        raise SpecError("source: one probability per energy")
+    tables = _need(t, "source", where)
+    sources = tuple(_source(x, transport, f"source[{i}]") for i, x in enumerate(tables)) if isinstance(tables, list) \
+        else (_source(tables, transport),)
+    if not sources:
+        raise SpecError("source: give at least one")
+    if depletion is not None and depletion.material not in {c.material for c in cells.values()}:
+        raise SpecError(f"depletion: no cell holds material {depletion.material!r}")
 
-    tallies = tuple(_tally(i, x, cells) for i, x in enumerate(_need(t, "tallies", where)))
+    tally_tables = t.get("tallies", []) if depletion is not None else _need(t, "tallies", where)
+    tallies = tuple(_tally(i, x, cells, surfaces) for i, x in enumerate(tally_tables))
     names = [x.name for x in tallies]
     if len(set(names)) != len(names):
         raise SpecError(f"tallies: names must be unique, found {names}")
+    if item_kind == "cell" and any(x.reactions for x in tallies):
+        raise SpecError("tallies: reactions = true scores the item's reactions, so a fixed model cannot use it")
 
     return Spec(
-        model=model, title=_need(t, "title", where), summary=_need(t, "summary", where),
-        libraries=libraries,
-        item_kind=_one_of(_need(items, "kind", "items"), ITEM_KINDS, "items.kind"),
-        item_select=_one_of(_need(items, "select", "items"), ITEM_SELECTIONS, "items.select"),
-        transport=transport, batches=int(_need(run, "batches", "run")), particles=particles,
+        **common, transport=transport, batches=int(_need(run, "batches", "run")), particles=particles,
         seed=int(run.get("seed", 1)), decay_photons=decay, variants=variants,
-        surfaces=surfaces, materials=materials, cells=cells, source=source, tallies=tallies,
+        surfaces=surfaces, cells=cells, sources=sources, tallies=tallies,
     )

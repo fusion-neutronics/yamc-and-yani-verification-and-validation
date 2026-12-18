@@ -1,0 +1,22 @@
+schema = 1
+title = "Transmutation: flux-driven"
+summary = """
+One stable nuclide at 1 g/cm3 in a fixed three-group neutron flux of 1.06e14
+n/cm2/s (thermal, epithermal and fast) for three hours, then cooled for a
+month, with nothing transported. Tests the depletion solver alone on the
+library's full chain, through the nuclide densities at the end of each step.
+"""
+libraries = ["endf-b8.1"]
+items = { kind = "nuclide", select = "stable" }
+
+[materials.item]
+composition = { "{item}" = 1.0 }
+density = 1.0
+temperature = 294.0
+
+[depletion]
+material = "item"
+volume = 1.0
+timesteps = [3600.0, 3600.0, 3600.0, 1_296_000.0, 1_296_000.0]
+flux = { energy_bins = [1e-5, 0.625, 1e5, 2e7], values = [1e12, 5e12, 1e14] }
+flux_scale = [1.0, 1.0, 1.0, 0.0, 0.0]

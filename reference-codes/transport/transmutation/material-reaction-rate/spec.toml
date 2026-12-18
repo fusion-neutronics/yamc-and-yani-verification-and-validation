@@ -1,0 +1,45 @@
+schema = 1
+title = "Transmutation: transport-coupled"
+summary = """
+A 14.06 MeV isotropic point neutron source at the centre of a 5 cm sphere of one
+stable nuclide at 1 g/cm3, irradiated at 1e18 neutrons per second for three
+hours and then cooled for a month. Transport runs again at each irradiating
+step and its reaction rates drive the depletion, on the library's full chain.
+Tests the coupling of transport and depletion, through the nuclide densities at
+the end of each step.
+"""
+libraries = ["endf-b8.1"]
+items = { kind = "nuclide", select = "stable" }
+transport = ["neutron"]
+
+[run]
+batches = 10
+seed = 1
+particles = { "endf-b8.1" = 1_000_000 }
+
+[surfaces.outer]
+kind = "sphere"
+radius = 5.0
+boundary = "vacuum"
+
+[materials.item]
+composition = { "{item}" = 1.0 }
+density = 1.0
+temperature = 294.0
+
+[cells.sphere]
+region = "-outer"
+material = "item"
+
+[source]
+particle = "neutron"
+position = [0.0, 0.0, 0.0]
+direction = "isotropic"
+energies = [14.06e6]
+probabilities = [1.0]
+
+[depletion]
+material = "item"
+volume = 523.5987755982989  # the sphere's, 4/3 pi 5^3
+timesteps = [3600.0, 3600.0, 3600.0, 1_296_000.0, 1_296_000.0]
+source_rates = [1e18, 1e18, 1e18, 0.0, 0.0]

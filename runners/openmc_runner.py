@@ -9,6 +9,9 @@ returns, so the comparison never needs to know which code made them::
      "particles_per_second": float,
      "radionuclides": [...]}                  # D1S only
 
+and for a depletion model :func:`deplete` returns ``{"densities": [{nuclide:
+atom/b-cm}, ...]}``, the material at the end of each timestep.
+
 A scalar score's mean is a 0-d array, a spectrum's is one value per group, and a
 D1S spectrum's is one row per timestep. Each score is its own OpenMC tally, so
 OpenMC picks each score's estimator as it would alone.
@@ -16,7 +19,9 @@ OpenMC picks each score's estimator as it would alone.
 
 from __future__ import annotations
 
+import os
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -44,6 +49,41 @@ def _surface(s):
     return {"x": openmc.XPlane, "y": openmc.YPlane, "z": openmc.ZPlane}[s.axis](s.offset, **kw)
 
 
+def _source(src) -> openmc.IndependentSource:
+    if src.ring:
+        radius, z = src.ring
+        space = openmc.stats.CylindricalIndependent(
+            r=openmc.stats.Discrete([radius], [1.0]), phi=openmc.stats.Uniform(0.0, 2 * np.pi),
+            z=openmc.stats.Discrete([z], [1.0]), origin=(0.0, 0.0, 0.0))
+    else:
+        space = openmc.stats.Point(src.position)
+    if src.histogram:
+        # The spec gives each bin's probability; OpenMC's histogram takes densities.
+        edges = np.array(src.energies)
+        energy = openmc.stats.Tabular(edges, [*(np.array(src.probabilities) / np.diff(edges)), 0.0],
+                                      interpolation="histogram")
+    else:
+        energy = openmc.stats.Discrete(list(src.energies), list(src.probabilities))
+    return openmc.IndependentSource(
+        space=space,
+        angle=openmc.stats.Monodirectional(src.direction) if src.direction else openmc.stats.Isotropic(),
+        energy=energy, particle=src.particle, strength=src.strength,
+    )
+
+
+def _material(problem: Problem, name: str) -> openmc.Material:
+    m = problem.materials[name]
+    mat = openmc.Material(name=name, temperature=m.temperature)
+    percent_type = {"atom": "ao", "mass": "wo"}[m.fractions]
+    for key, fraction in m.composition.items():
+        # An element is a symbol alone; a nuclide carries its mass number.
+        (mat.add_nuclide if any(c.isdigit() for c in key) else mat.add_element)(key, fraction, percent_type)
+    mat.set_density("g/cm3", m.density)
+    if problem.depletion and problem.depletion.material == name:
+        mat.depletable, mat.volume = True, problem.depletion.volume
+    return mat
+
+
 def _energy_filter(tally) -> openmc.EnergyFilter | None:
     if tally.group_structure:
         return openmc.EnergyFilter.from_group_structure(tally.group_structure)
@@ -60,14 +100,7 @@ def build(problem: Problem, reaction_mts_of_item=()) -> tuple[openmc.Model, dict
     """
     openmc.reset_auto_ids()
     surfaces = {name: _surface(s) for name, s in problem.surfaces.items()}
-    materials = {}
-    for name, m in problem.materials.items():
-        mat = openmc.Material(name=name, temperature=m.temperature)
-        for key, fraction in m.composition.items():
-            # An element is a symbol alone; a nuclide carries its mass number.
-            (mat.add_nuclide if any(c.isdigit() for c in key) else mat.add_element)(key, fraction)
-        mat.set_density("g/cm3", m.density)
-        materials[name] = mat
+    materials = {name: _material(problem, name) for name in problem.materials}
     cells = {
         name: openmc.Cell(
             name=name,
@@ -81,15 +114,9 @@ def build(problem: Problem, reaction_mts_of_item=()) -> tuple[openmc.Model, dict
         for name, c in problem.cells.items()
     }
 
-    src = problem.source
-    source = openmc.IndependentSource(
-        space=openmc.stats.Point(src.position),
-        angle=openmc.stats.Isotropic(),
-        energy=openmc.stats.Discrete(list(src.energies), list(src.probabilities)),
-        particle=src.particle,
-    )
     settings = openmc.Settings(
-        particles=problem.particles, batches=problem.batches, source=source, seed=problem.seed,
+        particles=problem.particles, batches=problem.batches, source=[_source(s) for s in problem.sources],
+        seed=problem.seed,
         run_mode="fixed source", output={"tallies": False, "summary": False},
     )
     settings.verbosity = 1
@@ -101,7 +128,8 @@ def build(problem: Problem, reaction_mts_of_item=()) -> tuple[openmc.Model, dict
 
     tallies = {}
     for t in problem.tallies:
-        filters = [openmc.CellFilter(cells[t.cell]), openmc.ParticleFilter(list(t.particles))]
+        where = openmc.SurfaceFilter(surfaces[t.surface]) if t.surface else openmc.CellFilter(cells[t.cell])
+        filters = [where, openmc.ParticleFilter(list(t.particles))]
         energy = _energy_filter(t)
         if energy is not None:
             filters.append(energy)
@@ -144,10 +172,14 @@ def run(problem: Problem, cross_sections: Path | str, chain_file: Path | str | N
 
     by_name = {t.name: t for t in problem.tallies}
 
+    # OpenMC scores per source particle; the spec's results are per unit strength.
+    strength = sum(s.strength for s in problem.sources)
+
     def particles_summed(mean, std, tally):
-        # One cell, so the bins are particles x groups: sum over the particles.
+        # One cell or surface, so the bins are particles x groups: sum over the particles.
         n = len(by_name[tally].particles)
-        return mean.reshape(n, -1).sum(axis=0), np.sqrt((std.reshape(n, -1) ** 2).sum(axis=0))
+        return (strength * mean.reshape(n, -1).sum(axis=0),
+                strength * np.sqrt((std.reshape(n, -1) ** 2).sum(axis=0)))
 
     if radionuclides is not None:
         tcf = d1s.time_correction_factors(
@@ -175,3 +207,48 @@ def run(problem: Problem, cross_sections: Path | str, chain_file: Path | str | N
     if radionuclides is not None:
         results["radionuclides"] = list(radionuclides)
     return results
+
+
+@contextmanager
+def _inside(directory):
+    # The depletion integrator writes its files to the working directory.
+    cwd = os.getcwd()
+    os.chdir(directory)
+    try:
+        yield
+    finally:
+        os.chdir(cwd)
+
+
+def deplete(problem: Problem, cross_sections: Path | str, chain_file: Path | str) -> dict:
+    """Deplete ``problem``'s material on the library's full chain and return its
+    nuclide densities (atom/b-cm) at the end of each timestep."""
+    import openmc.deplete
+
+    d = problem.depletion
+    openmc.config["cross_sections"] = str(cross_sections)
+    openmc.config["chain_file"] = str(chain_file)
+    with tempfile.TemporaryDirectory() as tmp:
+        if d.coupled:
+            model, _ = build(problem)
+            model.tallies = openmc.Tallies()
+            operator = openmc.deplete.CoupledOperator(model, chain_file=str(chain_file), normalization_mode="source-rate")
+            with _inside(tmp):
+                # CE/LI: the predictor-corrector scheme yamc's coupled depletion uses.
+                openmc.deplete.CELIIntegrator(
+                    operator, timesteps=list(d.timesteps), source_rates=list(d.source_rates), timestep_units="s",
+                ).integrate(path=Path(tmp) / "depletion_results.h5")
+                results = openmc.deplete.Results(Path(tmp) / "depletion_results.h5")
+            (material,) = [m for m in model.materials if m.depletable]
+            steps = [results[i].get_material(str(material.id)) for i in range(1, len(results))]
+        else:
+            openmc.reset_auto_ids()
+            material = _material(problem, d.material)
+            # OpenMC normalises the multigroup flux to one; the source rate is its magnitude.
+            with _inside(tmp):
+                steps = material.deplete(
+                    multigroup_flux=list(d.flux), energy_group_structure=list(d.flux_bins),
+                    timesteps=list(d.timesteps), source_rates=[x * sum(d.flux) for x in d.flux_scale],
+                    timestep_units="s", chain_file=str(chain_file),
+                )[1:]
+    return {"densities": [dict(m.get_nuclide_atom_densities()) for m in steps]}

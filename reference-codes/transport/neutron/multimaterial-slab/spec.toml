@@ -1,0 +1,129 @@
+schema = 1
+title = "Neutron multimaterial slab"
+summary = """
+A 14.06 MeV neutron beam entering a stack of seven layers, 40 cm either side of
+the beam, like a fusion blanket from the plasma outward: a 10 cm void, tungsten
+armour, SS316-like steel, a lithium orthosilicate breeder, water, a graphite
+reflector and vanadium. The sphere and the broomstick hold one material each;
+this tests the interfaces between materials, where the spectrum leaving one
+layer is the one entering the next, through the neutron flux spectrum in every
+layer. One run gives every layer's record.
+"""
+libraries = ["endf-b8.1"]
+items = { kind = "cell" }
+transport = ["neutron"]
+
+[run]
+batches = 5
+seed = 1
+particles = { "endf-b8.1" = 2_000_000 }
+
+# The layer boundaries; the front and back faces are vacuum.
+[surfaces]
+x0 = { kind = "plane", axis = "x", offset = 0.0, boundary = "vacuum" }
+x1 = { kind = "plane", axis = "x", offset = 10.0 }
+x2 = { kind = "plane", axis = "x", offset = 12.0 }
+x3 = { kind = "plane", axis = "x", offset = 15.0 }
+x4 = { kind = "plane", axis = "x", offset = 45.0 }
+x5 = { kind = "plane", axis = "x", offset = 50.0 }
+x6 = { kind = "plane", axis = "x", offset = 70.0 }
+x7 = { kind = "plane", axis = "x", offset = 73.0, boundary = "vacuum" }
+ymin = { kind = "plane", axis = "y", offset = -40.0, boundary = "vacuum" }
+ymax = { kind = "plane", axis = "y", offset = 40.0, boundary = "vacuum" }
+zmin = { kind = "plane", axis = "z", offset = -40.0, boundary = "vacuum" }
+zmax = { kind = "plane", axis = "z", offset = 40.0, boundary = "vacuum" }
+
+[materials.tungsten]
+composition = { W = 1.0 }
+density = 19.3
+temperature = 294.0
+
+[materials.steel]
+composition = { Fe = 0.695, Cr = 0.175, Ni = 0.1, Mo = 0.03 }
+density = 8.0
+temperature = 294.0
+
+[materials.breeder]
+composition = { Li6 = 2.4, Li7 = 1.6, Si = 1.0, O = 4.0 }
+density = 2.4
+temperature = 294.0
+
+[materials.water]
+composition = { H = 2.0, O = 1.0 }
+density = 1.0
+temperature = 294.0
+
+[materials.reflector]
+composition = { C = 1.0 }
+density = 1.7
+temperature = 294.0
+
+[materials.vanadium]
+composition = { V = 1.0 }
+density = 6.1
+temperature = 294.0
+
+[cells]
+void = { region = "+x0 & -x1 & +ymin & -ymax & +zmin & -zmax" }
+tungsten = { region = "+x1 & -x2 & +ymin & -ymax & +zmin & -zmax", material = "tungsten" }
+steel = { region = "+x2 & -x3 & +ymin & -ymax & +zmin & -zmax", material = "steel" }
+breeder = { region = "+x3 & -x4 & +ymin & -ymax & +zmin & -zmax", material = "breeder" }
+water = { region = "+x4 & -x5 & +ymin & -ymax & +zmin & -zmax", material = "water" }
+reflector = { region = "+x5 & -x6 & +ymin & -ymax & +zmin & -zmax", material = "reflector" }
+vanadium = { region = "+x6 & -x7 & +ymin & -ymax & +zmin & -zmax", material = "vanadium" }
+
+[source]
+particle = "neutron"
+position = [0.01, 0.0, 0.0]
+direction = [1.0, 0.0, 0.0]
+energies = [14.06e6]
+probabilities = [1.0]
+
+[[tallies]]
+name = "void"
+cell = "void"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "tungsten"
+cell = "tungsten"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "steel"
+cell = "steel"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "breeder"
+cell = "breeder"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "water"
+cell = "water"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "reflector"
+cell = "reflector"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "vanadium"
+cell = "vanadium"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
