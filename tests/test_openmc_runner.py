@@ -4,6 +4,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 openmc = pytest.importorskip("openmc")
@@ -95,6 +96,30 @@ def test_slab_beam_and_mass_fractions():
     model, _ = openmc_runner.build(replace(problem, materials={**problem.materials, "steel": steel}))
     (fe,) = [m for m in model.geometry.get_all_materials().values() if m.name == "steel"]
     assert {n.percent_type for n in fe.nuclides} == {"wo"}
+
+
+def test_oktavian_histogram_sources_and_leakage_through_the_vessel():
+    s = spec.load(ROOT / "experiments/transport/oktavian/al27/spec.toml")
+    problem = s.problem("endf-b8.1", "Al27")
+    model, tallies = openmc_runner.build(problem)
+    neutrons, gammas = model.settings.source
+    assert gammas.strength == 0.0862 and str(gammas.particle) == "photon"
+    src = problem.sources[0]
+    # OpenMC's histogram takes densities: each bin's probability over its width.
+    widths = np.diff(src.energies)
+    assert np.allclose(neutrons.energy.p[:-1] * widths, src.probabilities)
+    leak = tallies[("neutron_leakage", "current")]
+    assert _filter(leak, openmc.SurfaceFilter).bins[0] == next(
+        x.id for x in model.geometry.get_all_surfaces().values() if x.boundary_type == "vacuum")
+    steel = next(m for m in model.materials if m.name == "steel")
+    assert {n.percent_type for n in steel.nuclides} == {"wo"}
+
+
+def test_the_depleting_material_has_its_volume():
+    s = spec.load(ROOT / "reference-codes/transport/transmutation/material-reaction-rate/spec.toml")
+    model, tallies = openmc_runner.build(s.problem("endf-b8.1", "Fe56"))
+    (material,) = model.materials
+    assert material.depletable and material.volume == 4 / 3 * np.pi * 5**3 and not tallies
 
 
 def test_regions_with_several_surfaces():

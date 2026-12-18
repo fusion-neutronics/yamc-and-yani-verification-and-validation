@@ -49,10 +49,14 @@ Each code has a builder that reads the same spec: OpenMC's is
 settings are the whole concrete problem, so two results are compared only when
 they solved the same one.
 
-Every code-to-code transport model has a spec. The OKTAVIAN spheres and the
-transmutation models are still in yamc-verification-and-validation until they
-are ported. A fixed model such as the tokamak runs once and files a record for
-each cell it tallies.
+Every yamc model has a spec: the code-to-code transport and transmutation
+models under `reference-codes/transport/`, and the OKTAVIAN spheres under
+`experiments/transport/oktavian/`, one spec per sphere beside its measurement.
+A fixed model such as the tokamak runs once and files a record for each cell it
+tallies. A depletion model (`[depletion]`) reports the depleted material's
+nuclide densities at the end of each timestep. The runners use each code's
+closest equivalent method where a spec leaves the method open: OpenMC's coupled
+depletion uses CE/LI, the predictor-corrector scheme yamc's uses.
 
 ## Tests
 

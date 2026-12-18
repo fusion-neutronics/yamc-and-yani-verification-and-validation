@@ -18,7 +18,7 @@ def test_there_are_specs():
 def test_spec_loads_and_every_problem_is_concrete(path):
     s = spec.load(path)
     assert s.model == "/".join(path.parent.parts[-2:])
-    item = None if s.fixed else "Fe56"
+    item = None if s.fixed else s.item_select[0] if isinstance(s.item_select, tuple) else "Fe56"
     for library in s.libraries:
         for variant in s.variant_list():
             p = s.problem(library, item, **variant)
@@ -44,7 +44,7 @@ def test_fixed_model_runs_once_and_files_each_tallied_cell():
     assert s.fixed and s.item_select is None
     assert s.cells_tallied()[:4] == ["central_column", "firstwall", "blanket", "inner_vessel"]
     p = s.problem("endf-b8.1")
-    assert p.item is None and p.source.ring == (300.0, 0.0) and p.source.direction is None
+    assert p.item is None and p.sources[0].ring == (300.0, 0.0) and p.sources[0].direction is None
     assert p.cells["inner_vessel"].material is None
     with pytest.raises(spec.SpecError, match="takes no item"):
         s.problem("endf-b8.1", "Fe56")
@@ -54,7 +54,26 @@ def test_fixed_model_runs_once_and_files_each_tallied_cell():
 
 def test_beam_source():
     p = spec.load(ROOT / "reference-codes/transport/neutron/multimaterial-slab/spec.toml").problem("endf-b8.1")
-    assert p.source.position == (0.01, 0.0, 0.0) and p.source.direction == (1.0, 0.0, 0.0)
+    assert p.sources[0].position == (0.01, 0.0, 0.0) and p.sources[0].direction == (1.0, 0.0, 0.0)
+
+
+def test_named_items_several_sources_and_a_surface_tally():
+    s = spec.load(ROOT / "experiments/transport/oktavian/al27/spec.toml")
+    assert s.item_select == ("Al27",)
+    neutrons, gammas = s.problem("endf-b8.1", "Al27").sources
+    assert neutrons.histogram and len(neutrons.energies) == len(neutrons.probabilities) + 1
+    assert gammas.strength == 0.0862 and s.tallies[0].surface == "vessel" and s.tallies[0].cell is None
+    with pytest.raises(spec.SpecError, match="no item 'Fe56'"):
+        s.problem("endf-b8.1", "Fe56")
+
+
+def test_depletion_coupled_and_flux_driven():
+    coupled = spec.load(ROOT / "reference-codes/transport/transmutation/material-reaction-rate/spec.toml")
+    p = coupled.problem("endf-b8.1", "Ag107")
+    assert p.depletion.coupled and p.depletion.source_rates[0] == 1e18 and not p.tallies
+    flux = spec.load(ROOT / "reference-codes/transport/transmutation/material-flux-spectrum/spec.toml")
+    p = flux.problem("endf-b8.1", "Ag107")
+    assert not p.depletion.coupled and p.sources == () and p.cells == {} and sum(p.depletion.flux) == 1.06e14
 
 
 def test_reaction_scores_leave_out_the_excluded_mts():
@@ -118,3 +137,27 @@ def test_bad_specs_are_refused(tmp_path, change, message):
     assert old in GOOD
     with pytest.raises(spec.SpecError, match=message):
         spec.load(_write(tmp_path, GOOD.replace(old, new, 1)))
+
+
+FLUX = (ROOT / "reference-codes/transport/transmutation/material-flux-spectrum/spec.toml").read_text()
+OKTAVIAN = (ROOT / "experiments/transport/oktavian/mn55/spec.toml").read_text()
+
+
+@pytest.mark.parametrize("text, change, message", [
+    (FLUX, ("flux_scale = [1.0, 1.0, 1.0, 0.0, 0.0]", "flux_scale = [1.0, 0.0]"), "one flux scale per timestep"),
+    (FLUX, ("values = [1e12, 5e12, 1e14]", "values = [1e12, 5e12]"), "one value per group"),
+    (FLUX, ("volume = 1.0", "volume = 1.0\nsource_rates = [1.0]"), "give source_rates .* or flux"),
+    (FLUX, ('[materials.item]', 'transport = ["neutron"]\n\n[materials.item]'), "transports nothing"),
+    (FLUX, ('material = "item"', 'material = "steel"'), "no material 'steel'"),
+    (OKTAVIAN, ('scores = ["current"]', 'scores = ["flux"]'), "scores current alone"),
+    (OKTAVIAN, ('surface = "vessel"', 'surface = "shell"'), "no surface 'shell'"),
+    (OKTAVIAN, ('surface = "vessel"', 'surface = "vessel"\ncell = "sample"'), "a cell or a surface"),
+    (OKTAVIAN, ("strength = 0.0862", "strength = 0.0"), "strength must be positive"),
+    (OKTAVIAN, ('select = ["Mn55"]', "select = []"), "a list of item names"),
+    (OKTAVIAN, ("strength = 0.0862", "strength = 0.0862\nenergies = [1e6]"), "energies .* or energy_bins"),
+])
+def test_bad_depletion_source_and_surface_specs_are_refused(tmp_path, text, change, message):
+    old, new = change
+    assert old in text
+    with pytest.raises(spec.SpecError, match=message):
+        spec.load(_write(tmp_path, text.replace(old, new, 1)))
