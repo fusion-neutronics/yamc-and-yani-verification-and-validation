@@ -1,0 +1,31 @@
+{
+ "schema": 1,
+ "library": null,
+ "code": "fispact-ii",
+ "item": "JAEA-FNS-pos3/Ho-165(n,2n)Ho-164",
+ "code_identity": {
+  "name": "fispact-ii",
+  "version": "CoNDERC FISPACT-II (TENDL-2017)",
+  "commit": null,
+  "dirty": null,
+  "binary_sha": null,
+  "backend": null,
+  "build_id": "conderc+shae84ccdfde6c6",
+  "source": {
+   "file": "benchmarks/effective_cross_sections/data/rr_data.json",
+   "sha256": "e84ccdfde6c6476454930fd1ecc3def373a1c65967a5947a37f3f4f23961f869"
+  }
+ },
+ "settings": {
+  "benchmark": "effective-cross-sections"
+ },
+ "settings_hash": "2bbfa0175166fd28",
+ "run": {
+  "date": null,
+  "host": null,
+  "elapsed_seconds": null
+ },
+ "results": {
+  "barns": 1.73
+ }
+}

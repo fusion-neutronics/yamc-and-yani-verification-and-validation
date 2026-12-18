@@ -1,0 +1,100 @@
+{
+ "schema": 1,
+ "library": null,
+ "code": "measurement",
+ "item": "Pd/2000exp_5min",
+ "code_identity": {
+  "name": "measurement",
+  "version": "CoNDERC measurement",
+  "commit": null,
+  "dirty": null,
+  "binary_sha": null,
+  "backend": null,
+  "build_id": "conderc+sha3fe48153daff",
+  "source": {
+   "file": "benchmarks/fns_decay_heat/data/fns_data.json",
+   "sha256": "3fe48153daff02d503bb84e4cef8a50a31da8355a5778063f3507ac6758aee28"
+  }
+ },
+ "settings": {
+  "benchmark": "fns-decay-heat"
+ },
+ "settings_hash": "4075c3ec915ad759",
+ "run": {
+  "date": null,
+  "host": null,
+  "elapsed_seconds": null
+ },
+ "results": {
+  "time_unit": "minutes",
+  "times": [
+   0.6,
+   0.85,
+   1.1,
+   1.35,
+   1.6,
+   2.033,
+   2.633,
+   3.183,
+   4.05,
+   5.15,
+   6.25,
+   7.867,
+   9.967,
+   12.017,
+   15.083,
+   19.183,
+   23.283,
+   27.383,
+   34.45,
+   44.567,
+   54.667
+  ],
+  "heat_uW_per_g": [
+   0.1844,
+   0.153,
+   0.1262,
+   0.1083,
+   0.09643,
+   0.0827,
+   0.07126,
+   0.06377,
+   0.05584,
+   0.04789,
+   0.04142,
+   0.03384,
+   0.02633,
+   0.02056,
+   0.01517,
+   0.01117,
+   0.008711,
+   0.007241,
+   0.006015,
+   0.005283,
+   0.00497
+  ],
+  "heat_sigma_uW_per_g": [
+   0.01097,
+   0.009126,
+   0.007505,
+   0.006497,
+   0.005839,
+   0.005142,
+   0.004476,
+   0.003993,
+   0.003504,
+   0.003006,
+   0.002599,
+   0.002118,
+   0.00164,
+   0.001256,
+   0.0009185,
+   0.0007254,
+   0.000574,
+   0.0004836,
+   0.0004044,
+   0.0003564,
+   0.0003342
+  ]
+ }
+}

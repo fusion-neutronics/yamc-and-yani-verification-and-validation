@@ -1,0 +1,54 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pytest:
+    name: pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the vv package
+        run: pip install "./packages/vv[test]"
+
+      # The vv package's own tests, and the check that every stored record is
+      # readable and filed where its own fields say.
+      - name: Run the tests
+        run: python -m pytest tests/ packages/vv/tests/ -q
+
+  openmc-builder:
+    name: OpenMC builder
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      # OpenMC is not on PyPI; conda-forge has it.
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: openmc
+          create-args: python=3.12 openmc pytest
+          cache-environment: true
+
+      - name: Install the vv package
+        run: pip install ./packages/vv
+
+      # Builds every spec's model without running it, so no nuclear data.
+      - name: Run the builder's tests
+        run: python -m pytest tests/test_openmc_runner.py -q

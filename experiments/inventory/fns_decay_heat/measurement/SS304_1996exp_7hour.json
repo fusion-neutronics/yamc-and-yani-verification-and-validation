@@ -1,0 +1,67 @@
+{
+ "schema": 1,
+ "library": null,
+ "code": "measurement",
+ "item": "SS304/1996exp_7hour",
+ "code_identity": {
+  "name": "measurement",
+  "version": "CoNDERC measurement",
+  "commit": null,
+  "dirty": null,
+  "binary_sha": null,
+  "backend": null,
+  "build_id": "conderc+sha3fe48153daff",
+  "source": {
+   "file": "benchmarks/fns_decay_heat/data/fns_data.json",
+   "sha256": "3fe48153daff02d503bb84e4cef8a50a31da8355a5778063f3507ac6758aee28"
+  }
+ },
+ "settings": {
+  "benchmark": "fns-decay-heat"
+ },
+ "settings_hash": "4075c3ec915ad759",
+ "run": {
+  "date": null,
+  "host": null,
+  "elapsed_seconds": null
+ },
+ "results": {
+  "time_unit": "days",
+  "times": [
+   0.63,
+   1.3,
+   2.88,
+   6.85,
+   12.84,
+   23.84,
+   49.69,
+   99.88,
+   200.1,
+   402.93
+  ],
+  "heat_uW_per_g": [
+   0.05896,
+   0.007849,
+   0.004324,
+   0.002024,
+   0.001543,
+   0.001348,
+   0.001074,
+   0.0007027,
+   0.0004076,
+   0.0001944
+  ],
+  "heat_sigma_uW_per_g": [
+   0.003266,
+   0.0004029,
+   0.0002219,
+   0.000104,
+   7.938e-05,
+   6.938e-05,
+   5.538e-05,
+   3.65e-05,
+   2.21e-05,
+   1.305e-05
+  ]
+ }
+}

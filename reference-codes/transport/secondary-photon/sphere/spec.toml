@@ -1,0 +1,80 @@
+schema = 1
+title = "Secondary-photon sphere"
+summary = """
+The neutron sphere with photons transported too: a 14.06 MeV isotropic point
+neutron source at the centre of a 35 cm sphere of one nuclide at 1 g/cm3. Tests
+the photons the neutrons make, through the photon flux, its spectrum, the photon
+interaction rates and the photon heating. Run once with each electron treatment,
+so both codes are compared under the same one.
+"""
+libraries = ["endf-b8.1"]
+items = { kind = "nuclide", select = "all" }
+transport = ["neutron", "photon"]
+
+[run]
+batches = 10
+seed = 1
+particles = { "endf-b8.1" = 5_000_000 }
+
+[variants]
+# LED deposits electron energy where it is made; TTB makes thick-target
+# bremsstrahlung photons. A mismatch moves the low-energy photon spectrum.
+electron_treatment = ["led", "ttb"]
+
+[surfaces.outer]
+kind = "sphere"
+radius = 35.0
+boundary = "vacuum"
+
+[materials.item]
+composition = { "{item}" = 1.0 }
+density = 1.0
+temperature = 294.0
+
+[cells.sphere]
+region = "-outer"
+material = "item"
+
+[source]
+particle = "neutron"
+position = [0.0, 0.0, 0.0]
+direction = "isotropic"
+energies = [14.06e6]
+probabilities = [1.0]
+
+[[tallies]]
+name = "neutron"
+cell = "sphere"
+particles = ["neutron"]
+scores = ["flux", "heating", "heating-local", "total", "absorption",
+          "H1-production", "H2-production", "H3-production", "He3-production", "He4-production"]
+# Every other reaction MT, apart from those the named scores already are.
+reactions = true
+exclude_mts = [1, 27, 203, 204, 205, 206, 207, 301, 502, 504, 516, 522, 901]
+
+[[tallies]]
+name = "photon"
+cell = "sphere"
+particles = ["photon"]
+scores = ["flux", "coherent-scatter", "incoherent-scatter", "photoelectric", "pair-production"]
+
+[[tallies]]
+# Photon heating counts the energy the photons' electrons and positrons deposit.
+name = "photon_heating"
+cell = "sphere"
+particles = ["photon", "electron", "positron"]
+scores = ["heating"]
+
+[[tallies]]
+name = "neutron_spectrum"
+cell = "sphere"
+particles = ["neutron"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-175"
+
+[[tallies]]
+name = "photon_spectrum"
+cell = "sphere"
+particles = ["photon"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-42"

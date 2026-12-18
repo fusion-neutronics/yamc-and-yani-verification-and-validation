@@ -1,0 +1,49 @@
+schema = 1
+title = "Decay-photon sphere (D1S)"
+summary = """
+A 14.06 MeV isotropic point neutron source at the centre of a 35 cm sphere of one
+nuclide at 1 g/cm3, with the decay photons of its activation products transported
+by D1S. Tests the shutdown photon spectrum through three hours of irradiation and
+a month of cooling, with the library's full depletion chain.
+"""
+libraries = ["endf-b8.1"]
+items = { kind = "nuclide", select = "activates" }
+transport = ["neutron", "photon"]
+
+[run]
+batches = 10
+seed = 1
+particles = { "endf-b8.1" = 5_000_000 }
+
+[run.decay_photons]
+timesteps = [3600.0, 3600.0, 3600.0, 1_296_000.0, 1_296_000.0]
+source_rates = [1.0, 1.0, 1.0, 0.0, 0.0]
+
+[surfaces.outer]
+kind = "sphere"
+radius = 35.0
+boundary = "vacuum"
+
+[materials.item]
+composition = { "{item}" = 1.0 }
+density = 1.0
+temperature = 294.0
+
+[cells.sphere]
+region = "-outer"
+material = "item"
+
+[source]
+particle = "neutron"
+position = [0.0, 0.0, 0.0]
+direction = "isotropic"
+energies = [14.06e6]
+probabilities = [1.0]
+
+[[tallies]]
+# Time-corrected to one spectrum per timestep.
+name = "decay_photon_spectrum"
+cell = "sphere"
+particles = ["photon"]
+scores = ["flux"]
+group_structure = "VITAMIN-J-42"
