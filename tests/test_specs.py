@@ -7,7 +7,7 @@ from vv import spec
 from vv.records import settings_hash
 
 ROOT = Path(__file__).resolve().parents[1]
-SPECS = sorted(ROOT.glob("*/*/*/*/spec.toml"))
+SPECS = sorted(p for top in ("reference-codes", "experiments") for p in (ROOT / top).rglob("spec.toml"))
 
 
 def test_there_are_specs():
@@ -18,7 +18,8 @@ def test_there_are_specs():
 def test_spec_loads_and_every_problem_is_concrete(path):
     s = spec.load(path)
     assert s.model == "/".join(path.parent.parts[-2:])
-    item = None if s.fixed else s.item_select[0] if isinstance(s.item_select, tuple) else "Fe56"
+    item = (None if s.fixed else next(iter(s.cases)) if s.cases
+            else s.item_select[0] if isinstance(s.item_select, tuple) else "Fe56")
     for library in s.libraries:
         for variant in s.variant_list():
             p = s.problem(library, item, **variant)
@@ -169,3 +170,22 @@ def test_bad_depletion_source_and_surface_specs_are_refused(tmp_path, text, chan
     assert old in text
     with pytest.raises(spec.SpecError, match=message):
         spec.load(_write(tmp_path, text.replace(old, new, 1)))
+
+
+def test_case_model():
+    s = spec.load(ROOT / "experiments/inventory/fns_decay_heat/spec.toml")
+    assert s.model == "inventory/fns_decay_heat" and len(s.cases) == 132
+    p = s.problem("tendl-2017+ukdd-2012", "SS304/1996exp_7hour")
+    d, foil = p.depletion, p.materials["foil"]
+    assert foil.fractions == "mass" and set(foil.composition) >= {"Fe", "Cr", "Ni"}
+    assert d.decay_heat and not d.fissions and abs(sum(d.flux) - 1) < 1e-12
+    irradiating = p.measure["from_step"]
+    assert all(x > 1e9 for x in d.flux_scale[:irradiating]) and not any(d.flux_scale[irradiating:])
+    assert p.measure["quantity"] == "decay_heat_per_gram" and p.data["decay"] == "ukdd-2012"
+    with pytest.raises(spec.SpecError, match="no case"):
+        s.problem("tendl-2017", "Unobtainium/1996exp_5min")
+    fission = spec.load(ROOT / "experiments/inventory/fission_decay_heat/spec.toml")
+    p = fission.problem("endf-b8.1", "U235_thermal/Lott_100")
+    assert p.measure == {"quantity": "decay_heat_per_fission", "from_step": 1, "below_mass_number": 200,
+                         "scale": 100.0}
+    assert p.depletion.flux_scale[0] * p.depletion.timesteps[0] == 1e16

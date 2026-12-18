@@ -1,0 +1,90 @@
+# The nuclear data the inventory benchmarks run with. An inventory code reads
+# five parts separately, so a library here is a combination: each table names
+# the evaluation every part comes from. TENDL publishes no decay data or fission
+# yields, so a TENDL combination takes them from elsewhere. ukdd-2012 is UKAEA's
+# decay_2012, the decay data FISPACT-II's published CoNDERC results used.
+
+# What FISPACT-II ran the CoNDERC results with, cross sections and decay data
+# both: on this line a difference from FISPACT-II is a difference in the code.
+["tendl-2017+ukdd-2012"]
+cross_sections = "tendl-2017"
+reactions = "tendl-2017"
+branching = "tendl-2017"
+decay = "ukdd-2012"
+fission_yields = "endf-b8.1"
+
+# The same cross sections on ENDF/B-VIII.1 decay data: against the line above,
+# the decay data alone.
+["tendl-2017"]
+cross_sections = "tendl-2017"
+reactions = "tendl-2017"
+branching = "tendl-2017"
+decay = "endf-b8.1"
+fission_yields = "endf-b8.1"
+
+["tendl-2025"]
+cross_sections = "tendl-2025"
+reactions = "tendl-2025"
+branching = "tendl-2025"
+decay = "endf-b8.1"
+fission_yields = "endf-b8.1"
+
+["endf-b8.1"]
+cross_sections = "endf-b8.1"
+reactions = "endf-b8.1"
+branching = "endf-b8.1"
+decay = "endf-b8.1"
+fission_yields = "endf-b8.1"
+
+["jeff-4.0"]
+cross_sections = "jeff-4.0"
+reactions = "jeff-4.0"
+branching = "jeff-4.0"
+decay = "jeff-4.0"
+fission_yields = "jeff-4.0"
+
+# FENDL carries cross sections only; the rest from ENDF/B-VIII.1.
+["fendl-3.2d"]
+cross_sections = "fendl-3.2d"
+reactions = "endf-b8.1"
+branching = "endf-b8.1"
+decay = "endf-b8.1"
+fission_yields = "endf-b8.1"
+
+["tendl-2017+jeff-decay"]
+cross_sections = "tendl-2017"
+reactions = "tendl-2017"
+branching = "tendl-2017"
+decay = "jeff-4.0"
+fission_yields = "jeff-4.0"
+
+["tendl-2025+jeff-decay"]
+cross_sections = "tendl-2025"
+reactions = "tendl-2025"
+branching = "tendl-2025"
+decay = "jeff-4.0"
+fission_yields = "jeff-4.0"
+
+# TENDL-2025 cross sections through ENDF/B-VIII.1's reaction network: which
+# reactions exist, apart from how large they are.
+["tendl-2025-xs+endf-chain"]
+cross_sections = "tendl-2025"
+reactions = "endf-b8.1"
+branching = "endf-b8.1"
+decay = "endf-b8.1"
+fission_yields = "endf-b8.1"
+
+# TENDL-2017 with ENDF/B-VIII.1's isomeric branching: the branching alone.
+["tendl-2017-xs+endf-branching"]
+cross_sections = "tendl-2017"
+reactions = "tendl-2017"
+branching = "endf-b8.1"
+decay = "endf-b8.1"
+fission_yields = "endf-b8.1"
+
+["fendl-3.2d+tendl-2025-chain"]
+cross_sections = "fendl-3.2d"
+reactions = "tendl-2025"
+branching = "tendl-2025"
+decay = "endf-b8.1"
+fission_yields = "endf-b8.1"

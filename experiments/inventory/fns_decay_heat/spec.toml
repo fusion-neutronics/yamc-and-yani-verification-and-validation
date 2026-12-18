@@ -1,0 +1,24 @@
+schema = 1
+title = "FNS decay heat"
+summary = """
+Foils of 73 materials, about a gram each, irradiated for 5 minutes or 7 hours
+in JAEA's FNS 14 MeV field and measured for decay heat as they cooled, from
+about a minute to a year. Each case solves the foil in the spectrum measured at
+its position, stepping to each measured time. Tests the activation cross
+sections, the reaction network and the decay data together, against the
+measurement and against FISPACT-II's published TENDL-2017 results.
+"""
+libraries = [
+    "tendl-2017+ukdd-2012", "tendl-2017", "tendl-2025", "endf-b8.1", "jeff-4.0", "fendl-3.2d",
+    "tendl-2017+jeff-decay", "tendl-2025+jeff-decay", "tendl-2025-xs+endf-chain", "tendl-2017-xs+endf-branching",
+    "fendl-3.2d+tendl-2025-chain",
+]
+items = { kind = "case" }
+data = "../libraries.toml"
+
+[depletion]
+material = "foil"
+decay_heat = true
+
+[measure]
+quantity = "decay_heat_per_gram"

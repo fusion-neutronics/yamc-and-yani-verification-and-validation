@@ -55,7 +55,18 @@ models under `reference-codes/transport/`, and the OKTAVIAN spheres under
 `experiments/transport/oktavian/`, one spec per sphere beside its measurement.
 A fixed model such as the tokamak runs once and files a record for each cell it
 tallies. A depletion model (`[depletion]`) reports the depleted material's
-nuclide densities at the end of each timestep. The runners use each code's
+nuclide densities at the end of each timestep.
+
+yani's models are case models (`items = {kind = "case"}`), under
+`experiments/inventory/`: each experiment is a case in the `cases.json` beside
+the spec, a material in a fixed neutron field through its irradiation and
+cooling, written from the benchmark's `data/` by `build_cases.py`. The spec
+names the quantity the experiment measured (`[measure]`): decay heat per gram,
+an effective cross section, or decay heat per fission, which `vv.quantities`
+derives from any code's densities, decay heat and fissions, so every code is
+compared through the same derivation. A library there is a combination of
+evaluations, one per part an inventory code reads (cross sections, reactions,
+branching, decay, fission yields), listed in `experiments/inventory/libraries.toml`. The runners use each code's
 closest equivalent method where a spec leaves the method open: OpenMC's coupled
 depletion uses CE/LI, the predictor-corrector scheme yamc's uses.
 
@@ -69,6 +80,7 @@ Poor. The spec decides what is measured, so nothing else needs choosing:
 |---|---|---|
 | Transport | reduced chi-squared per bin, both codes' standard deviations in quadrature, every score of a tally pooled, worst tally | 1.5, 3, 5 |
 | Depletion | largest relative difference over the nuclides both hold above 1e-15 atom/b-cm, any step | 0.1%, 1%, 5% |
+| Case model | mean of \|ln(C/R)\| over the points both hold above zero, against a measurement or another code's result | 0.1%, 1%, 5% |
 
 Chi-squared measures a difference against both codes' noise, so the same
 bands hold at any particle count. A spec moves the edges with
@@ -87,17 +99,21 @@ vv plan --models neutron/sphere --libraries endf-b8.1 --codes openmc==0.16.0
 VV_ITEMS=Fe56,Fe57 vv run --models neutron/sphere --libraries endf-b8.1 --codes openmc==0.16.0
 ```
 
-yamc-and-yani's `vv/` runs the same specs with yamc. Both are a
-`vv.specproject.SpecProject`, so they run the same items on the same problems:
+yamc-and-yani's `vv/` runs the same specs with yamc, and the case models with
+yani. All are a `vv.specproject.SpecProject`, so they run the same items on the
+same problems:
 
 - **Items** come from the library's OpenMC data and depletion chain (see
-  `vv.specproject`). `VV_ITEMS` narrows a run to some names, or to the first N.
+  `vv.specproject`), or for a case model are its cases. `VV_ITEMS` narrows a
+  run to some names, or to the first N.
 - **Libraries** are found below `$VV_NUCLEAR_DATA` (default `~/nuclear_data`),
   or at `$VV_NUCLEAR_DATA_<LIBRARY>`; the chain is `chain.xml` there,
   `$VV_CHAIN_<LIBRARY>`, or the one `openmc_data` ships.
 - **A job** (`python -m vv.job`) runs each item a record of this build does not
   already hold, so a stopped run carries on where it stopped. A fixed model
-  runs once and files each cell's tallies as that cell's record.
+  runs once and files each cell's tallies as that cell's record. A runner that
+  finds the library has no evaluation a problem needs raises `vv.job.NoData`,
+  and the item is left without a record: a gap in the library is not a result.
 - **A code** runs in the current environment when that has the version asked
   for, and otherwise in a cached environment built for it (`vv.environments`).
 

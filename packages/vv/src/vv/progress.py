@@ -13,7 +13,7 @@ Event shapes (one JSON object per line)::
     {"t": "plan",       "kind": "nuclide", "items": ["Fe56", ...]}
     {"t": "item_start", "code": "code-a", "key": "Fe56"}
     {"t": "item",       "code": "code-a", "key": "Fe56",
-                        "status": "cached" | "computed", "seconds": 1.23}
+                        "status": "cached" | "computed" | "no-data", "seconds": 1.23}
 
 ``code`` is the name the results are filed under (see :mod:`vv.records`).
 """
