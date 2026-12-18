@@ -39,6 +39,8 @@ A spec file holds::
                                       flux = {energy_bins, values} and flux_scale
                                       (flux-driven: no transport, so no run,
                                       surfaces, cells, source or tallies)
+    [grading]                         optional bands = [excellent, good, fair]:
+                                      upper edges that replace vv.grading.BANDS
 
 ``"{item}"`` in a material's composition stands for the item being run: a
 nuclide or element model runs once per item. A fixed model (``kind = "cell"``)
@@ -235,6 +237,7 @@ class Spec:
     sources: tuple[Source, ...]
     tallies: tuple[Tally, ...] = field(default=())
     depletion: Depletion | None = None
+    bands: tuple[float, float, float] | None = None  # grading band edges; None: vv.grading.BANDS
 
     @property
     def fixed(self) -> bool:
@@ -494,6 +497,15 @@ def _tally(i: int, t: dict, cells: dict, surfaces: dict) -> Tally:
     return tally
 
 
+def _bands(table: dict | None) -> tuple[float, float, float] | None:
+    if table is None:
+        return None
+    edges = tuple(float(e) for e in _need(_only(table, {"bands"}, "grading"), "bands", "grading"))
+    if len(edges) != 3 or not 0 < edges[0] < edges[1] < edges[2] < float("inf"):
+        raise SpecError("grading.bands: three increasing positive edges, the upper edges of Excellent, Good and Fair")
+    return edges
+
+
 def load(path: Path | str, model: str | None = None) -> Spec:
     """Read and check the spec at ``path``. ``model`` names it (default: the
     two folders above the file, e.g. ``neutron/sphere``)."""
@@ -503,7 +515,7 @@ def load(path: Path | str, model: str | None = None) -> Spec:
         t = tomllib.load(f)
     where = str(path)
     _only(t, {"schema", "title", "summary", "libraries", "items", "transport", "run", "variants",
-              "surfaces", "materials", "cells", "source", "tallies", "depletion"}, where)
+              "surfaces", "materials", "cells", "source", "tallies", "depletion", "grading"}, where)
     if t.get("schema") != SCHEMA:
         raise SpecError(f"{where}: schema must be {SCHEMA}")
     libraries = tuple(_need(t, "libraries", where))
@@ -528,7 +540,7 @@ def load(path: Path | str, model: str | None = None) -> Spec:
     depletion = _depletion(t["depletion"], materials) if "depletion" in t else None
     common = dict(model=model, title=_need(t, "title", where), summary=_need(t, "summary", where),
                   libraries=libraries, item_kind=item_kind, item_select=item_select,
-                  materials=materials, depletion=depletion)
+                  materials=materials, depletion=depletion, bands=_bands(t.get("grading")))
     if depletion is not None and not depletion.coupled:
         transported = {"transport", "run", "variants", "surfaces", "cells", "source", "tallies"} & set(t)
         if transported:

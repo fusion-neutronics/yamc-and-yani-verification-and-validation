@@ -58,6 +58,23 @@ nuclide densities at the end of each timestep. The runners use each code's
 closest equivalent method where a spec leaves the method open: OpenMC's coupled
 depletion uses CE/LI, the predictor-corrector scheme yamc's uses.
 
+## Grading
+
+`vv.grading` grades one code's results on a spec against a reference code's,
+both in the layout the runners return, in four bands: Excellent, Good, Fair,
+Poor. The spec decides what is measured, so nothing else needs choosing:
+
+| Results | Measure | Default band edges |
+|---|---|---|
+| Transport | reduced chi-squared per bin, both codes' standard deviations in quadrature, every score of a tally pooled, worst tally | 1.5, 3, 5 |
+| Depletion | largest relative difference over the nuclides both hold above 1e-15 atom/b-cm, any step | 0.1%, 1%, 5% |
+
+Chi-squared measures a difference against both codes' noise, so the same
+bands hold at any particle count. A spec moves the edges with
+`[grading] bands = [excellent, good, fair]`, so a band change is reviewed
+here, apart from the code it judges. Bins only one code scores in are reported
+in the grade's note, not graded.
+
 ## Tests
 
 ```bash
