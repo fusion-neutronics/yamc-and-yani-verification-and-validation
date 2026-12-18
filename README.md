@@ -22,9 +22,10 @@ experiments/
                                with FISPACT-II's results where the archive has them
 reference-codes/
   transport/<family>/<model>/  no measurement: OpenMC results to compare yamc with
-packages/vv/                   the shared package (records, vv plan/run/publish,
+runners/                       builds each spec in OpenMC
+packages/vv/                   the shared package (records, specs, vv plan/run/publish,
                                release check, site assets)
-tests/                         checks every stored record
+tests/                         checks every stored record and spec
 ```
 
 A benchmark is filed by where its truth comes from: one with a measurement goes
@@ -37,9 +38,27 @@ benchmark folder, so a new library or code version adds files and moves none.
 Experiment records are one file per item in a folder named after their source
 (`measurement/`, `fispact-ii/`).
 
+## Specs
+
+A benchmark's `spec.toml` says what is simulated, in no code's terms: the
+surfaces, cells and materials, the source, the tallies, the run size per
+library, and any variants run side by side (such as the electron treatment).
+`vv.spec` reads and checks it, and its docstring is the format's reference.
+Each code has a builder that reads the same spec: OpenMC's is
+`runners/openmc_runner.py`, and yamc's is in yamc-and-yani's `vv/`. A record's
+settings are the whole concrete problem, so two results are compared only when
+they solved the same one.
+
+The sphere models have specs so far. The others still live in
+yamc-verification-and-validation until they are ported.
+
 ## Tests
 
 ```bash
 pip install "./packages/vv[test]"
 python -m pytest tests/ packages/vv/tests/
 ```
+
+The OpenMC builder's tests need OpenMC (from conda-forge, for example) and are
+skipped without it. They build the models but run nothing, so they need no
+nuclear data.
