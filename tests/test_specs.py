@@ -18,9 +18,10 @@ def test_there_are_specs():
 def test_spec_loads_and_every_problem_is_concrete(path):
     s = spec.load(path)
     assert s.model == "/".join(path.parent.parts[-2:])
+    item = None if s.fixed else "Fe56"
     for library in s.libraries:
         for variant in s.variant_list():
-            p = s.problem(library, "Fe56", **variant)
+            p = s.problem(library, item, **variant)
             assert all(spec.ITEM not in m.composition for m in p.materials.values())
             assert len(settings_hash(p.settings())) == 16
 
@@ -36,6 +37,24 @@ def test_item_variant_and_code_name():
         s.problem("endf-b8.1", "Li7")
     with pytest.raises(spec.SpecError, match="no library"):
         s.problem("fendl-3.2d", "Li7", electron_treatment="led")
+
+
+def test_fixed_model_runs_once_and_files_each_tallied_cell():
+    s = spec.load(ROOT / "reference-codes/transport/neutron/tokamak/spec.toml")
+    assert s.fixed and s.item_select is None
+    assert s.cells_tallied()[:4] == ["central_column", "firstwall", "blanket", "inner_vessel"]
+    p = s.problem("endf-b8.1")
+    assert p.item is None and p.source.ring == (300.0, 0.0) and p.source.direction is None
+    assert p.cells["inner_vessel"].material is None
+    with pytest.raises(spec.SpecError, match="takes no item"):
+        s.problem("endf-b8.1", "Fe56")
+    with pytest.raises(spec.SpecError, match="give an item"):
+        spec.load(ROOT / "reference-codes/transport/neutron/sphere/spec.toml").problem("endf-b8.1")
+
+
+def test_beam_source():
+    p = spec.load(ROOT / "reference-codes/transport/neutron/multimaterial-slab/spec.toml").problem("endf-b8.1")
+    assert p.source.position == (0.01, 0.0, 0.0) and p.source.direction == (1.0, 0.0, 0.0)
 
 
 def test_reaction_scores_leave_out_the_excluded_mts():
@@ -88,6 +107,11 @@ GOOD = (ROOT / "reference-codes/transport/neutron/sphere/spec.toml").read_text()
     (('"fendl-3.2d" = 500_000', '"tendl-2021" = 500_000'), "one count per library"),
     (('cell = "sphere"', 'cell = "box"'), "no cell"),
     (("batches = 10", "batches = 10\nbatch = 3"), "unknown key"),
+    (('kind = "nuclide", select = "all"', 'kind = "cell"'), "has no '{item}'"),
+    (('{ "{item}" = 1.0 }', '{ Fe = 1.0 }'), "no material has '{item}'"),
+    (("temperature = 294.0", 'temperature = 294.0\nfractions = "volume"'), "is not one of"),
+    (("position = [0.0, 0.0, 0.0]", "ring = { radius = 3.0 }\nposition = [0.0, 0.0, 0.0]"), "position or ring"),
+    (('direction = "isotropic"', "direction = [0.0, 0.0, 0.0]"), "a vector"),
 ])
 def test_bad_specs_are_refused(tmp_path, change, message):
     old, new = change

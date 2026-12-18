@@ -63,9 +63,10 @@ def build(problem: Problem, reaction_mts_of_item=()) -> tuple[openmc.Model, dict
     materials = {}
     for name, m in problem.materials.items():
         mat = openmc.Material(name=name, temperature=m.temperature)
+        percent_type = {"atom": "ao", "mass": "wo"}[m.fractions]
         for key, fraction in m.composition.items():
             # An element is a symbol alone; a nuclide carries its mass number.
-            (mat.add_nuclide if any(c.isdigit() for c in key) else mat.add_element)(key, fraction)
+            (mat.add_nuclide if any(c.isdigit() for c in key) else mat.add_element)(key, fraction, percent_type)
         mat.set_density("g/cm3", m.density)
         materials[name] = mat
     cells = {
@@ -82,9 +83,16 @@ def build(problem: Problem, reaction_mts_of_item=()) -> tuple[openmc.Model, dict
     }
 
     src = problem.source
+    if src.ring:
+        radius, z = src.ring
+        space = openmc.stats.CylindricalIndependent(
+            r=openmc.stats.Discrete([radius], [1.0]), phi=openmc.stats.Uniform(0.0, 2 * np.pi),
+            z=openmc.stats.Discrete([z], [1.0]), origin=(0.0, 0.0, 0.0))
+    else:
+        space = openmc.stats.Point(src.position)
     source = openmc.IndependentSource(
-        space=openmc.stats.Point(src.position),
-        angle=openmc.stats.Isotropic(),
+        space=space,
+        angle=openmc.stats.Monodirectional(src.direction) if src.direction else openmc.stats.Isotropic(),
         energy=openmc.stats.Discrete(list(src.energies), list(src.probabilities)),
         particle=src.particle,
     )

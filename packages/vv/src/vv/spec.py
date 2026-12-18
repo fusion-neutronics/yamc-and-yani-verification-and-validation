@@ -15,7 +15,7 @@ A spec file holds::
     title = "..."                     # one line
     summary = "..."                   # what the model is and what it tests
     libraries = ["endf-b8.1", ...]
-    items = {kind = "nuclide", select = "all"}
+    items = {kind = "nuclide", select = "all"}   # or {kind = "cell"}: a fixed model
     transport = ["neutron"]           # the particles transported
 
     [run]                             batches, seed, particles = {library = n},
@@ -24,12 +24,19 @@ A spec file holds::
                                       separately and filed under its own code
                                       name, e.g. electron_treatment = ["led", "ttb"]
     [surfaces.<name>]                 kind = sphere | cylinder | plane, boundary
-    [materials.<name>]                composition, density, temperature
+    [materials.<name>]                composition, fractions = "atom" | "mass",
+                                      density, temperature
     [cells.<name>]                    region, material
-    [source]                          particle, position, direction, energies, probabilities
+    [source]                          particle; position = [x, y, z] or
+                                      ring = {radius, z} (about the z axis);
+                                      direction = "isotropic" or [u, v, w];
+                                      energies, probabilities
     [[tallies]]                       name, cell, particles, scores, reactions, energy bins
 
-``"{item}"`` in a material's composition stands for the item being run.
+``"{item}"`` in a material's composition stands for the item being run: a
+nuclide or element model runs once per item. A fixed model (``kind = "cell"``)
+has no ``"{item}"`` and runs once; its items are the cells its tallies score
+in, and each is filed as its own record.
 
 Regions are written as half-spaces of named surfaces: ``-s`` is inside or below
 ``s``, ``+s`` outside or above it, joined by ``&`` (intersection), ``|``
@@ -61,12 +68,13 @@ else:  # pragma: no cover
 SCHEMA = 1
 ITEM = "{item}"
 PARTICLES = ("neutron", "photon", "electron", "positron")
-ITEM_KINDS = ("nuclide", "element")
+ITEM_KINDS = ("nuclide", "element", "cell")
 # all: every item the library has data for, for the source particle.
 # activates: the nuclides whose activation products emit decay photons.
 ITEM_SELECTIONS = ("all", "activates")
 SURFACE_PARAMS = {"sphere": {"radius", "center"}, "cylinder": {"radius", "axis"}, "plane": {"axis", "offset"}}
 BOUNDARIES = ("transmission", "vacuum")
+FRACTIONS = ("atom", "mass")
 VARIANTS = ("electron_treatment",)
 ELECTRON_TREATMENTS = ("led", "ttb")
 
@@ -87,9 +95,10 @@ class Surface:
 
 @dataclass(frozen=True)
 class Material:
-    composition: dict[str, float]  # nuclide or element -> atom fraction
+    composition: dict[str, float]  # nuclide or element -> fraction
     density: float
     temperature: float
+    fractions: str = "atom"
 
 
 @dataclass(frozen=True)
@@ -105,10 +114,11 @@ class Cell:
 @dataclass(frozen=True)
 class Source:
     particle: str
-    position: tuple[float, float, float]
-    direction: str
     energies: tuple[float, ...]
     probabilities: tuple[float, ...]
+    position: tuple[float, float, float] | None = None  # a point, or
+    ring: tuple[float, float] | None = None  # (radius, z): a ring about the z axis
+    direction: tuple[float, float, float] | None = None  # None: isotropic
 
 
 @dataclass(frozen=True)
@@ -137,7 +147,7 @@ class Problem:
 
     model: str
     library: str
-    item: str
+    item: str | None  # None for a fixed model
     transport: tuple[str, ...]
     batches: int
     particles: int
@@ -169,7 +179,7 @@ class Spec:
     summary: str
     libraries: tuple[str, ...]
     item_kind: str
-    item_select: str
+    item_select: str | None  # None for a fixed model
     transport: tuple[str, ...]
     batches: int
     particles: dict[str, int]
@@ -182,6 +192,14 @@ class Spec:
     source: Source
     tallies: tuple[Tally, ...] = field(default=())
 
+    @property
+    def fixed(self) -> bool:
+        return self.item_kind == "cell"
+
+    def cells_tallied(self) -> list[str]:
+        """A fixed model's items: the cells its tallies score in, in tally order."""
+        return list(dict.fromkeys(t.cell for t in self.tallies))
+
     def variant_list(self) -> list[dict[str, str]]:
         """Every combination of the variants, ``[{}]`` when there are none."""
         names = sorted(self.variants)
@@ -192,7 +210,9 @@ class Spec:
         """The name a code's results are filed under for one variant, e.g. ``openmc-led``."""
         return "-".join([code, *(variant[k] for k in sorted(variant))])
 
-    def problem(self, library: str, item: str, **variant: str) -> Problem:
+    def problem(self, library: str, item: str | None = None, **variant: str) -> Problem:
+        if (item is None) != self.fixed:
+            raise SpecError(f"{self.model}: " + ("a fixed model takes no item" if self.fixed else "give an item"))
         if library not in self.libraries:
             raise SpecError(f"{self.model}: no library {library!r}; the spec has {list(self.libraries)}")
         if variant not in self.variant_list():
@@ -322,9 +342,36 @@ def _surface(name: str, t: dict) -> Surface:
 
 def _material(name: str, t: dict) -> Material:
     where = f"materials.{name}"
-    _only(t, {"composition", "density", "temperature"}, where)
+    _only(t, {"composition", "fractions", "density", "temperature"}, where)
     composition = {str(k): float(v) for k, v in _need(t, "composition", where).items()}
-    return Material(composition, float(_need(t, "density", where)), float(_need(t, "temperature", where)))
+    return Material(composition, float(_need(t, "density", where)), float(_need(t, "temperature", where)),
+                    _one_of(t.get("fractions", "atom"), FRACTIONS, f"{where}.fractions"))
+
+
+def _source(s: dict, transport: tuple) -> Source:
+    _only(s, {"particle", "position", "ring", "direction", "energies", "probabilities"}, "source")
+    if ("position" in s) == ("ring" in s):
+        raise SpecError("source: give position or ring")
+    direction = _need(s, "direction", "source")
+    if direction != "isotropic":
+        if len(direction) != 3 or not any(direction):
+            raise SpecError("source.direction: 'isotropic' or a vector [u, v, w]")
+        norm = sum(d * d for d in direction) ** 0.5
+        direction = tuple(float(d) / norm for d in direction)
+    ring = None
+    if "ring" in s:
+        r = _only(s["ring"], {"radius", "z"}, "source.ring")
+        ring = (float(_need(r, "radius", "source.ring")), float(r.get("z", 0.0)))
+    source = Source(
+        particle=_one_of(_need(s, "particle", "source"), transport, "source.particle"),
+        energies=tuple(map(float, _need(s, "energies", "source"))),
+        probabilities=tuple(map(float, _need(s, "probabilities", "source"))),
+        position=tuple(map(float, s["position"])) if "position" in s else None,
+        ring=ring, direction=None if direction == "isotropic" else direction,
+    )
+    if len(source.energies) != len(source.probabilities):
+        raise SpecError("source: one probability per energy")
+    return source
 
 
 def _tally(i: int, t: dict, cells: dict) -> Tally:
@@ -364,6 +411,12 @@ def load(path: Path | str, model: str | None = None) -> Spec:
         raise SpecError(f"{where}: schema must be {SCHEMA}")
     libraries = tuple(_need(t, "libraries", where))
     items = _only(_need(t, "items", where), {"kind", "select"}, "items")
+    item_kind = _one_of(_need(items, "kind", "items"), ITEM_KINDS, "items.kind")
+    if item_kind == "cell":
+        _only(items, {"kind"}, "items")
+        item_select = None
+    else:
+        item_select = _one_of(_need(items, "select", "items"), ITEM_SELECTIONS, "items.select")
     transport = tuple(_one_of(p, PARTICLES, "transport") for p in _need(t, "transport", where))
 
     run = _only(_need(t, "run", where), {"batches", "seed", "particles", "decay_photons"}, "run")
@@ -395,27 +448,23 @@ def load(path: Path | str, model: str | None = None) -> Spec:
             raise SpecError(f"cells.{n}: no material {cell.material!r}")
         cells[n] = cell
 
-    s = _only(_need(t, "source", where), {"particle", "position", "direction", "energies", "probabilities"}, "source")
-    source = Source(
-        particle=_one_of(_need(s, "particle", "source"), transport, "source.particle"),
-        position=tuple(map(float, _need(s, "position", "source"))),
-        direction=_one_of(_need(s, "direction", "source"), ("isotropic",), "source.direction"),
-        energies=tuple(map(float, _need(s, "energies", "source"))),
-        probabilities=tuple(map(float, _need(s, "probabilities", "source"))),
-    )
-    if len(source.energies) != len(source.probabilities):
-        raise SpecError("source: one probability per energy")
+    uses_item = any(ITEM in m.composition for m in materials.values())
+    if uses_item == (item_kind == "cell"):
+        raise SpecError(f"{where}: " + ("a fixed model (kind = 'cell') has no '{item}'" if uses_item
+                                        else "no material has '{item}'; a fixed model has items.kind = 'cell'"))
+    source = _source(_need(t, "source", where), transport)
 
     tallies = tuple(_tally(i, x, cells) for i, x in enumerate(_need(t, "tallies", where)))
     names = [x.name for x in tallies]
     if len(set(names)) != len(names):
         raise SpecError(f"tallies: names must be unique, found {names}")
+    if item_kind == "cell" and any(x.reactions for x in tallies):
+        raise SpecError("tallies: reactions = true scores the item's reactions, so a fixed model cannot use it")
 
     return Spec(
         model=model, title=_need(t, "title", where), summary=_need(t, "summary", where),
         libraries=libraries,
-        item_kind=_one_of(_need(items, "kind", "items"), ITEM_KINDS, "items.kind"),
-        item_select=_one_of(_need(items, "select", "items"), ITEM_SELECTIONS, "items.select"),
+        item_kind=item_kind, item_select=item_select,
         transport=transport, batches=int(_need(run, "batches", "run")), particles=particles,
         seed=int(run.get("seed", 1)), decay_photons=decay, variants=variants,
         surfaces=surfaces, materials=materials, cells=cells, source=source, tallies=tallies,

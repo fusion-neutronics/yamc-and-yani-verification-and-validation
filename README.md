@@ -49,8 +49,10 @@ Each code has a builder that reads the same spec: OpenMC's is
 settings are the whole concrete problem, so two results are compared only when
 they solved the same one.
 
-The sphere models have specs so far. The others still live in
-yamc-verification-and-validation until they are ported.
+Every code-to-code transport model has a spec. The OKTAVIAN spheres and the
+transmutation models are still in yamc-verification-and-validation until they
+are ported. A fixed model such as the tokamak runs once and files a record for
+each cell it tallies.
 
 ## Tests
 
