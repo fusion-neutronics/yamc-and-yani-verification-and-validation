@@ -16,6 +16,9 @@ from the spec, so a spec only ever chooses where the band edges sit:
 * **Depletion** is graded on the largest relative difference, in percent, over
   the nuclides both codes hold above 1e-15 atom/b-cm at any step, because the
   densities carry no uncertainty.
+* **A case model** is graded on its measured quantity (:mod:`vv.quantities`):
+  the mean of ``|ln(C/R)|`` over the points both hold above zero, as a percent,
+  the factor by which the two differ on average whichever way round.
 
 Default band edges are :data:`BANDS`; a spec's ``[grading] bands`` moves them.
 """
@@ -29,7 +32,7 @@ from .runner import Grade
 GRADES = ("Excellent", "Good", "Fair", "Poor")
 """The bands, best first."""
 
-BANDS = {"chi2": (1.5, 3.0, 5.0), "max-rel-diff-%": (0.1, 1.0, 5.0)}
+BANDS = {"chi2": (1.5, 3.0, 5.0), "max-rel-diff-%": (0.1, 1.0, 5.0), "mean-log-diff-%": (0.1, 1.0, 5.0)}
 """The upper edge of Excellent, Good and Fair for each measure; anything above is Poor."""
 
 PEAK_FRACTION = 1e-6
@@ -37,7 +40,9 @@ DENSITY_FLOOR = 1e-15
 
 
 def measure(spec) -> str:
-    """What ``spec``'s results are graded on: ``chi2`` or ``max-rel-diff-%``."""
+    """What ``spec``'s results are graded on: ``chi2``, ``max-rel-diff-%`` or ``mean-log-diff-%``."""
+    if getattr(spec, "measure", None):
+        return "mean-log-diff-%"
     return "max-rel-diff-%" if spec.depletion is not None else "chi2"
 
 
@@ -80,6 +85,17 @@ def max_rel_diff(ref_steps, steps) -> dict:
     return {"max-rel-diff-%": worst, "at": at, "nuclides": len(shared), "one_side": sorted(one_side - shared)}
 
 
+def mean_log_diff(ref_values, values) -> dict:
+    """The mean ``|ln(C/R)|`` (%) over the points both hold above zero, and how many there are."""
+    if len(ref_values) != len(values):
+        raise ValueError(f"{len(ref_values)} reference points but {len(values)} to grade")
+    pairs = [(r, c) for r, c in zip(ref_values, values) if r is not None and c is not None and r > 0 and c > 0]
+    if not pairs:
+        raise ValueError("no point both hold above zero")
+    logs = np.abs(np.log([c / r for r, c in pairs]))
+    return {"mean-log-diff-%": 100 * float(logs.mean()), "points": len(pairs), "of": len(values)}
+
+
 def grade(spec, reference: dict, result: dict, against: str = "reference") -> Grade:
     """The grade of ``result`` against ``reference``, both runs of ``spec``.
 
@@ -89,6 +105,13 @@ def grade(spec, reference: dict, result: dict, against: str = "reference") -> Gr
     """
     m = measure(spec)
     edges = spec.bands or BANDS[m]
+    if m == "mean-log-diff-%":
+        from .quantities import values
+
+        s = mean_log_diff(values(spec.measure["quantity"], reference), values(spec.measure["quantity"], result))
+        note = f"mean |ln(C/R)| {s[m]:.3g}% over {s['points']}" + (f" of {s['of']} points" if s["of"] > s["points"] else
+                                                                     " points")
+        return Grade(band(s[m], edges), note, {against: s[m]})
     if m == "max-rel-diff-%":
         s = max_rel_diff(reference["densities"], result["densities"])
         note = f"max rel diff {s['max-rel-diff-%']:.3g}%" + (f" ({s['at']})" if s["at"] else "")

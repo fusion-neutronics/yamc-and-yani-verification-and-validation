@@ -15,7 +15,9 @@ A spec file holds::
     title = "..."                     # one line
     summary = "..."                   # what the model is and what it tests
     libraries = ["endf-b8.1", ...]
-    items = {kind = "nuclide", select = "all"}   # or {kind = "cell"}: a fixed model
+    items = {kind = "nuclide", select = "all"}   # or {kind = "cell"}: a fixed model,
+                                      # or {kind = "case"}: the cases in cases.json
+    data = "../libraries.toml"        # optional: each library's evaluations, by part
     transport = ["neutron"]           # the particles transported
 
     [run]                             batches, seed, particles = {library = n},
@@ -38,12 +40,22 @@ A spec file holds::
                                       source_rates (transport-coupled) or
                                       flux = {energy_bins, values} and flux_scale
                                       (flux-driven: no transport, so no run,
-                                      surfaces, cells, source or tallies)
+                                      surfaces, cells, source or tallies);
+                                      decay_heat = true and fissions = true
+                                      add those to the results
+    [measure]                         quantity: what a case model is compared
+                                      on, and parameters its cases share (see
+                                      vv.quantities)
     [grading]                         optional bands = [excellent, good, fair]:
                                       upper edges that replace vv.grading.BANDS
 
 ``"{item}"`` in a material's composition stands for the item being run: a
-nuclide or element model runs once per item. A fixed model (``kind = "cell"``)
+nuclide or element model runs once per item. A case model (``kind = "case"``)
+runs once per case of ``cases.json`` beside the spec, each an experiment of its
+own: ``{"cases": {name: {"materials": {...}, "depletion": {...}, "measure":
+{...}}}, "fluxes": {name: {"energy_bins", "values"}}}``. A case's materials
+replace the spec's, its depletion and measure keys are laid over the spec's,
+and its ``flux`` may name one of the shared ``fluxes``. A fixed model (``kind = "cell"``)
 has no ``"{item}"`` and runs once; its items are the cells its tallies score
 in, and each is filed as its own record.
 
@@ -69,12 +81,20 @@ A depletion model reports the nuclide densities (atom/b-cm) of one material at
 the end of each timestep. Transport-coupled, it re-runs the model's transport
 at each irradiating step, with the source emitting ``source_rates`` particles
 per second. Flux-driven, the material sits in ``flux`` scaled by each step's
-``flux_scale``, and nothing is transported.
+``flux_scale``, and nothing is transported. With ``decay_heat = true`` the
+results add each step's decay heat by nuclide (W), and with ``fissions = true``
+the fissions in the material over the whole schedule.
+
+``data`` names a TOML file of the evaluations each library is made of, one
+table per library with ``cross_sections``, ``reactions``, ``branching``,
+``decay`` and ``fission_yields``: an inventory code reads these separately, so
+a library there is a combination of them.
 """
 
 from __future__ import annotations
 
 import itertools
+import json
 import re
 import sys
 from collections.abc import Callable
@@ -90,7 +110,8 @@ else:  # pragma: no cover
 SCHEMA = 1
 ITEM = "{item}"
 PARTICLES = ("neutron", "photon", "electron", "positron")
-ITEM_KINDS = ("nuclide", "element", "cell")
+ITEM_KINDS = ("nuclide", "element", "cell", "case")
+DATA_PARTS = ("cross_sections", "reactions", "branching", "decay", "fission_yields")
 # all: every item the library has data for, for the source particle.
 # activates: the nuclides whose activation products emit decay photons.
 # stable: the nuclides the library's depletion chain holds as stable.
@@ -179,6 +200,8 @@ class Depletion:
     flux_bins: tuple[float, ...] | None = None  # flux-driven: group edges
     flux: tuple[float, ...] | None = None  # flux-driven: per group, while irradiating
     flux_scale: tuple[float, ...] | None = None  # flux-driven: per timestep
+    decay_heat: bool = False  # report each step's decay heat by nuclide
+    fissions: bool = False  # report the fissions over the schedule
 
     @property
     def coupled(self) -> bool:
@@ -204,6 +227,8 @@ class Problem:
     sources: tuple[Source, ...]  # none for a flux-driven depletion
     tallies: tuple[Tally, ...]
     depletion: Depletion | None = None
+    data: dict[str, str] | None = None  # the library's evaluations by part, where the spec names them
+    measure: dict | None = None  # a case model's quantity, with the case's parameters
 
     def settings(self) -> dict:
         """Everything that defines the run, for the record's settings fingerprint."""
@@ -238,6 +263,9 @@ class Spec:
     tallies: tuple[Tally, ...] = field(default=())
     depletion: Depletion | None = None
     bands: tuple[float, float, float] | None = None  # grading band edges; None: vv.grading.BANDS
+    data: dict[str, dict[str, str]] = field(default_factory=dict)  # library -> evaluations by part
+    measure: dict | None = None  # a case model's quantity, and parameters every case shares
+    cases: dict[str, tuple[dict, Depletion, dict]] = field(default_factory=dict)  # case -> materials, depletion, measure
 
     @property
     def fixed(self) -> bool:
@@ -264,18 +292,22 @@ class Spec:
             raise SpecError(f"{self.model}: no library {library!r}; the spec has {list(self.libraries)}")
         if isinstance(self.item_select, tuple) and item not in self.item_select:
             raise SpecError(f"{self.model}: no item {item!r}; the spec has {list(self.item_select)}")
+        if self.item_kind == "case" and item not in self.cases:
+            raise SpecError(f"{self.model}: no case {item!r}")
         if variant not in self.variant_list():
             raise SpecError(f"{self.model}: no variant {variant!r}; the spec has {self.variant_list()}")
+        materials, depletion, measure = self.cases.get(item) or (self.materials, self.depletion, None)
         materials = {
             name: replace(m, composition={(item if k == ITEM else k): v for k, v in m.composition.items()})
-            for name, m in self.materials.items()
+            for name, m in materials.items()
         }
         return Problem(
             model=self.model, library=library, item=item, transport=self.transport,
             batches=self.batches, particles=self.particles.get(library, 0), seed=self.seed,
             electron_treatment=variant.get("electron_treatment"), decay_photons=self.decay_photons,
             surfaces=self.surfaces, materials=materials, cells=self.cells,
-            sources=self.sources, tallies=self.tallies, depletion=self.depletion,
+            sources=self.sources, tallies=self.tallies, depletion=depletion, data=self.data.get(library),
+            measure={**self.measure, **measure} if self.measure else None,
         )
 
 
@@ -404,16 +436,20 @@ def _increasing(values, where: str) -> tuple[float, ...]:
     return values
 
 
-def _depletion(t: dict, materials: dict) -> Depletion:
-    where = "depletion"
-    _only(t, {"material", "volume", "timesteps", "source_rates", "flux", "flux_scale"}, where)
+def _depletion(t: dict, materials: dict, fluxes: dict | None = None, where: str = "depletion") -> Depletion:
+    _only(t, {"material", "volume", "timesteps", "source_rates", "flux", "flux_scale", "decay_heat", "fissions"}, where)
+    if isinstance(t.get("flux"), str):
+        if t["flux"] not in (fluxes or {}):
+            raise SpecError(f"{where}.flux: no shared flux {t['flux']!r}")
+        t = {**t, "flux": fluxes[t["flux"]]}
     material = _need(t, "material", where)
     if material not in materials:
         raise SpecError(f"{where}: no material {material!r}")
     timesteps = tuple(map(float, _need(t, "timesteps", where)))
     if ("source_rates" in t) == ("flux" in t):
         raise SpecError(f"{where}: give source_rates (transport-coupled) or flux (flux-driven)")
-    d = Depletion(material=material, volume=float(_need(t, "volume", where)), timesteps=timesteps)
+    d = Depletion(material=material, volume=float(_need(t, "volume", where)), timesteps=timesteps,
+                  decay_heat=bool(t.get("decay_heat", False)), fissions=bool(t.get("fissions", False)))
     if "source_rates" in t:
         _only(t, {"material", "volume", "timesteps", "source_rates"}, where)
         d = replace(d, source_rates=tuple(map(float, t["source_rates"])))
@@ -506,6 +542,53 @@ def _bands(table: dict | None) -> tuple[float, float, float] | None:
     return edges
 
 
+def _merge(base: dict, over: dict) -> dict:
+    return {**base, **over}
+
+
+def _case_spec(t: dict, path: Path, model: str, libraries: tuple) -> Spec:
+    """A spec whose items are the cases of the ``cases.json`` beside it: flux-driven, nothing transported."""
+    where = str(path)
+    _only(t["items"], {"kind"}, "items")
+    transported = {"transport", "run", "variants", "surfaces", "cells", "source", "tallies"} & set(t)
+    if transported:
+        raise SpecError(f"{where}: a case model transports nothing, so it has no {sorted(transported)}")
+    data = {}
+    if "data" in t:
+        with (path.parent / t["data"]).open("rb") as f:
+            table = tomllib.load(f)
+        for lib in libraries:
+            parts = _only(_need(table, lib, f"data {t['data']}"), set(DATA_PARTS), f"data {t['data']}: {lib}")
+            data[lib] = {k: str(_need(parts, k, f"data {t['data']}: {lib}")) for k in DATA_PARTS}
+    from .quantities import QUANTITIES
+
+    measure = t.get("measure")
+    if measure is not None:
+        _one_of(_need(measure, "quantity", "measure"), QUANTITIES, "measure.quantity")
+    found = path.parent / "cases.json"
+    if not found.is_file():
+        raise SpecError(f"{where}: a case model needs {found}")
+    doc = json.loads(found.read_text())
+    _only(doc, {"cases", "fluxes"}, str(found))
+    cases = {}
+    for name, c in _need(doc, "cases", str(found)).items():
+        w = f"{found}: {name}"
+        _only(c, {"materials", "depletion", "measure"}, w)
+        materials = {n: _material(n, m) for n, m in _merge(t.get("materials", {}), c.get("materials", {})).items()}
+        depletion = _depletion(_merge(t.get("depletion", {}), c.get("depletion", {})), materials,
+                               doc.get("fluxes"), f"{w}: depletion")
+        if depletion.coupled:
+            raise SpecError(f"{w}: a case model is flux-driven")
+        cases[name] = (materials, depletion, c.get("measure", {}))
+    if not cases:
+        raise SpecError(f"{found}: no cases")
+    return Spec(model=model, title=_need(t, "title", where), summary=_need(t, "summary", where),
+                libraries=libraries, item_kind="case", item_select=None, materials={}, depletion=None,
+                bands=_bands(t.get("grading")), transport=(), batches=0, particles={}, seed=0, decay_photons=None,
+                variants={}, surfaces={}, cells={}, sources=(), data=data,
+                measure=measure, cases=cases)
+
+
 def load(path: Path | str, model: str | None = None) -> Spec:
     """Read and check the spec at ``path``. ``model`` names it (default: the
     two folders above the file, e.g. ``neutron/sphere``)."""
@@ -515,12 +598,16 @@ def load(path: Path | str, model: str | None = None) -> Spec:
         t = tomllib.load(f)
     where = str(path)
     _only(t, {"schema", "title", "summary", "libraries", "items", "transport", "run", "variants",
-              "surfaces", "materials", "cells", "source", "tallies", "depletion", "grading"}, where)
+              "surfaces", "materials", "cells", "source", "tallies", "depletion", "grading", "data", "measure"}, where)
     if t.get("schema") != SCHEMA:
         raise SpecError(f"{where}: schema must be {SCHEMA}")
     libraries = tuple(_need(t, "libraries", where))
     items = _only(_need(t, "items", where), {"kind", "select"}, "items")
     item_kind = _one_of(_need(items, "kind", "items"), ITEM_KINDS, "items.kind")
+    if item_kind == "case":
+        return _case_spec(t, path, model, libraries)
+    if {"data", "measure"} & set(t):
+        raise SpecError(f"{where}: data and measure are for a case model (items.kind = 'case')")
     if item_kind == "cell":
         _only(items, {"kind"}, "items")
         item_select = None

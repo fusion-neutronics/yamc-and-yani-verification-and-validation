@@ -8,7 +8,11 @@
 The runner module has ``identity()``, the code identity a record stores (with
 its ``build_id``), and ``simulate(problem, code)``, the results of one problem
 in the layout :mod:`vv.grading` reads; the library's data is named by
-``VV_CROSS_SECTIONS`` and ``VV_CHAIN``. An item whose record from this build
+``VV_CROSS_SECTIONS`` and ``VV_CHAIN``, or for a case model by the problem's
+``data``. A case model's results gain ``values``, its measured quantity derived
+from them (:mod:`vv.quantities`). A runner that raises :class:`NoData` for an
+item, a library with no evaluation the problem needs, leaves it without a
+record: a gap in the library is not a result. An item whose record from this build
 already holds the same problem is not run again, so a stopped job continues
 where it left off. A fixed model runs once and files the tallies of each cell
 as that cell's record. Progress goes to :mod:`vv.progress`.
@@ -20,8 +24,12 @@ import argparse
 import importlib
 import time
 
-from . import progress, records, spec
+from . import progress, quantities, records, spec
 from .specproject import settings
+
+
+class NoData(Exception):
+    """The library has no evaluation a problem needs; the message names the library and what is missing."""
 
 
 def cell_results(s: spec.Spec, results: dict, cell: str) -> dict:
@@ -58,7 +66,15 @@ def main(argv=None) -> int:
             for i in todo:
                 progress.report_item_start(label, i)
             start = time.perf_counter()
-            results = runner.simulate(problem, args.code)
+            try:
+                results = runner.simulate(problem, args.code)
+            except NoData as gap:
+                for i in todo:
+                    progress.report_item(label, i, status="no-data")
+                print(f"{label} {item}: {gap}", flush=True)
+                continue
+            if problem.measure:
+                results = {**results, "values": quantities.derive(problem, results)}
             elapsed = (time.perf_counter() - start) / len(todo)
             for i in todo:
                 records.save_record(args.records, args.library, label, i, cell_results(s, results, i) if s.fixed

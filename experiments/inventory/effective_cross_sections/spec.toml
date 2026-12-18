@@ -1,0 +1,23 @@
+schema = 1
+title = "Effective cross sections"
+summary = """
+Spectrum-averaged cross sections of 365 activation reactions measured in 23
+neutron fields (FNG, JAEA-FNS and others), from the CoNDERC effective-reaction-
+rate dataset. Each case holds the target in a short pulse of its field and
+counts the products. Tests each reaction's cross section, collapsed against the
+field, with no decay data involved, against the measurement and against
+FISPACT-II's published TENDL-2017 results.
+"""
+libraries = [
+    "tendl-2017+ukdd-2012", "tendl-2017", "tendl-2025", "endf-b8.1", "jeff-4.0", "fendl-3.2d",
+    "tendl-2017+jeff-decay", "tendl-2025+jeff-decay", "tendl-2025-xs+endf-chain", "tendl-2017-xs+endf-branching",
+    "fendl-3.2d+tendl-2025-chain",
+]
+items = { kind = "case" }
+data = "../libraries.toml"
+
+[depletion]
+material = "target"
+
+[measure]
+quantity = "effective_cross_section"

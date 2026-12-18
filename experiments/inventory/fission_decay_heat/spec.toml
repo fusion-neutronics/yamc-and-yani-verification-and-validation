@@ -1,0 +1,27 @@
+schema = 1
+title = "Fission decay heat"
+summary = """
+Decay heat per fission of U233, U235, U238, Pu239 and Pu241 after a burst or a
+finite irradiation in a thermal or fast field, as measured in 13 experiments
+from the CoNDERC fission archive, from seconds to days after. Counts only the
+fission products, not the parent's capture chain. Tests the fission yields and
+the decay data of hundreds of fission products, against the measurement.
+"""
+libraries = [
+    "tendl-2017+ukdd-2012", "tendl-2017", "tendl-2025", "endf-b8.1", "jeff-4.0", "fendl-3.2d",
+    "tendl-2017+jeff-decay", "tendl-2025+jeff-decay", "tendl-2025-xs+endf-chain", "tendl-2017-xs+endf-branching",
+    "fendl-3.2d+tendl-2025-chain",
+]
+items = { kind = "case" }
+data = "../libraries.toml"
+
+[depletion]
+material = "sample"
+volume = 1.0
+decay_heat = true
+fissions = true
+
+[measure]
+quantity = "decay_heat_per_fission"
+from_step = 1
+below_mass_number = 200

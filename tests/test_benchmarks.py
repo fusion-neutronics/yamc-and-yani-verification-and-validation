@@ -9,9 +9,10 @@ from vv.records import read_record, record_dir
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = sorted((ROOT / "reference-codes").rglob("*.json"))
 # Measurements and other codes' results that come with an experiment, one file per item.
-EXPERIMENT = sorted(p for p in (ROOT / "experiments").rglob("*.json") if p.parent.name != "data")
+EXPERIMENT = sorted(p for p in (ROOT / "experiments").rglob("*.json") if p.parent.name != "data" and p.name != "cases.json")
 # experiments/<domain>/<benchmark> and reference-codes/<domain>/<family>/<model>.
-BENCHMARKS = sorted({*(ROOT / "experiments").glob("*/*"), *(ROOT / "reference-codes").glob("*/*/*")})
+BENCHMARKS = sorted(p for p in {*(ROOT / "experiments").glob("*/*"), *(ROOT / "reference-codes").glob("*/*/*")}
+                    if p.is_dir() and not p.name.startswith(("_", ".")))
 
 
 def test_there_is_something_to_check():
@@ -44,3 +45,14 @@ def test_experiment_record_is_filed_by_code_and_item(path):
 @pytest.mark.parametrize("benchmark", BENCHMARKS, ids=lambda p: str(p.relative_to(ROOT)))
 def test_benchmark_states_its_provenance(benchmark):
     assert (benchmark / "PROVENANCE.md").is_file()
+
+
+def test_inventory_cases_are_what_build_cases_writes():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("build_cases", ROOT / "experiments/inventory/build_cases.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    for folder, make in build.BENCHMARKS.items():
+        path = ROOT / "experiments/inventory" / folder / "cases.json"
+        assert path.read_text() == build.text(make()), f"{path} is stale: run build_cases.py"

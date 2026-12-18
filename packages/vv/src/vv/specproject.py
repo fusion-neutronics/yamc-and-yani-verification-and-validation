@@ -1,7 +1,9 @@
 """A :class:`vv.Project` whose models are the specs of a benchmarks checkout.
 
 Every ``spec.toml`` below ``reference-codes/`` and ``experiments/`` is a model,
-named by the two folders above it (``neutron/sphere``, ``oktavian/al27``). A
+named by the two folders above it (``neutron/sphere``, ``oktavian/al27``): its
+case models (``items.kind = "case"``) for an inventory code, the rest for a
+transport code. A
 code family subclasses :class:`SpecProject` and supplies only what is its own:
 how a code is named and its environment built (:meth:`~vv.Project.parse_code`),
 which stored records belong to a code (:meth:`SpecProject.accepts`), and the
@@ -20,7 +22,8 @@ Items
     * ``activates``: those with a reaction to a radionuclide that emits decay
       photons;
     * elements, ``all``: every element with photon data and a natural isotope;
-    * a list: those items; a fixed model: the cells it tallies.
+    * a list: those items; a fixed model: the cells it tallies; a case model:
+      its cases.
 
     ``VV_ITEMS`` narrows a plan or run: a comma-separated list of item names,
     or a number for the first that many.
@@ -30,7 +33,9 @@ Libraries
     upper-cased, ``-`` and ``.`` as ``_``), else :data:`DATA_FOLDERS` below
     ``$VV_NUCLEAR_DATA`` (default ``~/nuclear_data``). Its chain is
     ``$VV_CHAIN_<LIBRARY>``, else ``chain.xml`` in the data folder, else the
-    chain ``openmc_data`` ships for it.
+    chain ``openmc_data`` ships for it. A library only case models use is named
+    by its evaluations (the spec's ``data``), which the code fetches itself, so
+    no folder is looked for.
 
 Records
     A code's records are at ``<records>/<benchmark>/<library>/<label>/<item>/<build>.json``,
@@ -159,6 +164,8 @@ def resolve_items(s: spec.Spec, library: Library) -> list[str]:
     """The items ``s`` runs on ``library`` (see the module docstring), before ``VV_ITEMS``."""
     if s.fixed:
         return s.cells_tallied()
+    if s.item_kind == "case":
+        return list(s.cases)
     if isinstance(s.item_select, tuple):
         return list(s.item_select)
     data = library.contents()
@@ -207,6 +214,8 @@ class SpecProject(Project):
     """The module, importable in a code's environment with :attr:`runner_path`, with ``simulate`` and ``identity``."""
     runner_path: Sequence[Path] = ()
     """Folders to put on the job's import path for :attr:`runner`."""
+    case_models: bool = False
+    """Whether the project runs the case models (an inventory code) instead of every other model (a transport code)."""
 
     def __init__(self, benchmarks: Path | str, records_root: Path | str):
         self.benchmarks = Path(benchmarks)
@@ -219,6 +228,8 @@ class SpecProject(Project):
         for top in ("reference-codes", "experiments"):
             for path in sorted((self.benchmarks / top).glob("*/**/spec.toml")):
                 s = spec.load(path)
+                if (s.item_kind == "case") != self.case_models:
+                    continue
                 if s.model in out:
                     raise ValueError(f"two specs are model {s.model}: {out[s.model][0]} and {path.parent}")
                 out[s.model] = (path.parent.relative_to(self.benchmarks), s)
@@ -229,7 +240,8 @@ class SpecProject(Project):
 
     def libraries(self) -> dict[str, Optional[str]]:
         names = dict.fromkeys(lib for _, s in self.specs.values() for lib in s.libraries)
-        return {name: Library.find(name).missing for name in names}
+        folders = {lib for _, s in self.specs.values() if s.item_kind != "case" for lib in s.libraries}
+        return {name: Library.find(name).missing if name in folders else None for name in names}
 
     def defined(self, model: str, library: str) -> bool:
         return library in self.specs[model][1].libraries
