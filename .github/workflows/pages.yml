@@ -1,0 +1,63 @@
+name: Site
+
+# Builds the verification and validation site from this checkout's benchmark
+# data and the newest runs attached to yamc-and-yani's releases
+# (`python site/build.py`), and deploys it to GitHub Pages from main. Nothing
+# generated is committed. It runs daily too, so a run published to a
+# yamc-and-yani release shows without a change here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the vv package
+        run: pip install ./packages/vv markdown
+
+      # yamc-and-yani is private, so this repository's own token cannot read
+      # its releases: VV_RELEASES_TOKEN is a token with read access to them.
+      - name: Build
+        env:
+          GH_TOKEN: ${{ secrets.VV_RELEASES_TOKEN || github.token }}
+        run: python site/build.py _site
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

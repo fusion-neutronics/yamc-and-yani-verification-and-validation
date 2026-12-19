@@ -24,6 +24,7 @@ reference-codes/
   transport/<family>/<model>/  no measurement: OpenMC results to compare yamc with
 runners/                       builds each spec in OpenMC, and the OpenMC project
                                vv.toml names
+site/                          builds the site (python site/build.py)
 packages/vv/                   the shared package (records, specs, vv plan/run/publish,
                                release check, site assets)
 tests/                         checks every stored record and spec
@@ -116,6 +117,27 @@ same problems:
   and the item is left without a record: a gap in the library is not a result.
 - **A code** runs in the current environment when that has the version asked
   for, and otherwise in a cached environment built for it (`vv.environments`).
+
+## Site
+
+The site, at https://fusion-neutronics.github.io/yamc-and-yani-verification-and-validation/,
+shows yamc against OpenMC and yani against FISPACT-II and the measurements. CI
+builds it (`.github/workflows/pages.yml`) from this repository's benchmark data
+and the newest two runs attached to yamc-and-yani's releases, so a change in a
+grade from one release to the next is marked; nothing generated is committed.
+It rebuilds daily, so a newly published run appears without a change here.
+To build it locally, with `gh` logged in:
+
+```bash
+pip install ./packages/vv markdown
+python site/build.py _site
+```
+
+The results explorer is `index.html`; each benchmark's set-up and provenance
+is a page under `benchmarks/`, made from its spec and `PROVENANCE.md`.
+
+The workflow reads yamc-and-yani's releases with the `VV_RELEASES_TOKEN`
+secret, a token with read access to that repository's contents.
 
 ## Tests
 

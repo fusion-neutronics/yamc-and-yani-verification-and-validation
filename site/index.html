@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yamc and yani verification and validation</title>
+<link rel="stylesheet" href="vv.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<main>
+<!-- vv:header -->
+<h1>Results</h1>
+<div class="runs" id="runs"></div>
+
+<details class="callout">
+  <summary>How to read this page</summary>
+  <div class="body">
+    <p>Every row is one result of yamc or yani from the newest run published
+    with a release: the records its release check made, attached to the
+    release. yamc is compared with OpenMC on the same model and nuclear data;
+    yani with FISPACT-II's published results on the same data and with the
+    measurement.</p>
+    <h4>Grades</h4>
+    <p>Transport results are graded on the reduced chi-squared per bin over
+    both codes' uncertainties, so a Monte Carlo difference is told apart from
+    noise; depletion on the largest relative difference in a nuclide density;
+    a measured quantity on the mean |ln(C/R)|, as a percentage. The bands are
+    Excellent, Good, Fair and Poor, and each benchmark's spec can move their
+    edges. A yani result's band is against FISPACT-II where it has one, and
+    the measurement otherwise; its distance from each is shown.</p>
+    <h4>Moved</h4>
+    <p>Beside a grade, the band it had in the run before, when it changed.</p>
+  </div>
+</details>
+
+<div id="app" hidden></div>
+<div class="card empty" id="no-run" hidden>No run has been published yet.</div>
+<div class="load-error" id="load-error" hidden></div>
+<footer id="foot"></footer>
+</main>
+
+<script src="vv.js"></script>
+<script>
+"use strict";
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var el = vv.el;
+
+  function boot(idx) {
+    var M = idx.models, R = idx.references, BANDS = idx.bands;
+    var rank = function (b) { var i = BANDS.indexOf(b); return i < 0 ? BANDS.length : i; };
+    $("foot").textContent = "Index generated " + new Date(idx.generated_unix * 1000).toUTCString()
+      + " · schema v" + idx.schema_version;
+    var anyRun = false;
+    Object.keys(idx.runs).forEach(function (code) {
+      var r = idx.runs[code];
+      var p = el("p", "run-line");
+      if (r.run) { anyRun = true; vv.runLine(p, r.run, r.previous); p.insertBefore(document.createTextNode(code + ": "), p.firstChild); }
+      else p.textContent = code + ": no run published yet.";
+      $("runs").appendChild(p);
+    });
+    if (!anyRun) { $("no-run").hidden = false; return; }
+
+    function moved(r) {
+      if (!r.previous || r.previous.band === r.band || !r.band || !r.previous.band) return 0;
+      return rank(r.band) - rank(r.previous.band);
+    }
+    function grade(td, r) {
+      td.className = "qcell";
+      var badge = el("span", "badge");
+      badge.appendChild(el("span", "dot " + (r.band || "none")));
+      badge.appendChild(document.createTextNode(r.band || "not graded"));
+      td.appendChild(badge);
+      var m = moved(r);
+      if (m) {
+        var s = el("span", "moved " + (m > 0 ? "worse" : "better"), (m > 0 ? "▼ was " : "▲ was ") + r.previous.band);
+        td.appendChild(s);
+      }
+      var d = el("div", "metrics", distances(r));
+      d.title = r.note;
+      td.appendChild(d);
+    }
+    function fmtDistance(model, v) {
+      var m = M[model].measure;
+      return m === "chi2" ? "χ²/N " + vv.fmtNum(v, 3) : vv.fmtPct(v);
+    }
+    function distances(r) {
+      var keys = Object.keys(r.distances);
+      if (!keys.length) return r.note;
+      return keys.map(function (k) { return "vs " + (R[k] || k) + " " + fmtDistance(r.model, r.distances[k]); }).join(" · ");
+    }
+
+    var columns = [
+      { key: "label", label: "Code", sortable: true, value: function (r) { return r.label; } },
+      { key: "model", label: "Benchmark", sortable: true, value: function (r) { return M[r.model].title; } },
+      { key: "library", label: "Data", sortable: true, value: function (r) { return r.library; } },
+      { key: "item", label: "Item", sortable: true, cls: "item-cell", value: function (r) { return r.item; },
+        sortValue: function (r) { return r.item; } },
+      { key: "band", label: "Grade", sortable: true, firstDir: -1, sortValue: function (r) { return rank(r.band); },
+        render: grade }
+    ];
+
+    function count(recs, band) { return recs.filter(function (r) { return r.band === band; }).length; }
+    function summary(recs, node) {
+      var tiles = el("div", "tiles");
+      tiles.appendChild(vv.tile("Results", vv.fmtInt(recs.length),
+        count(recs, null) + " with nothing to grade against"));
+      BANDS.forEach(function (b) {
+        tiles.appendChild(vv.tile(b, vv.fmtInt(count(recs, b)), ""));
+      });
+      var worse = recs.filter(function (r) { return moved(r) > 0; }).length;
+      tiles.appendChild(vv.tile("Dropped a band", vv.fmtInt(worse), "since the run before"));
+      node.appendChild(tiles);
+    }
+
+    /* ---- what an opened row shows ---- */
+
+    var COLORS = { yamc: "#e34948", yani: "#e34948", openmc: "#2a78d6", "fispact-ii": "#2a78d6",
+                   measurement: vv.isDark() ? "#c3c2b7" : "#52514e" };
+    function nameOf(label, r) { return label === r.label ? r.label : (R[label] || label); }
+    function panel(box, title) {
+      var p = el("div", "panel");
+      p.appendChild(el("h3", null, title));
+      box.appendChild(p);
+      return p;
+    }
+    function arr(v) { return Array.isArray(v) ? v : (typeof v === "number" ? [v] : null); }
+
+    function transportDetail(box, r, loaded) {
+      var mine = loaded[r.label].results, refLabel = Object.keys(loaded).filter(function (l) { return l !== r.label; })[0];
+      var ref = refLabel ? loaded[refLabel].results : null;
+      var bins = mine.energy_bins || {};
+      var plots = [];
+      Object.keys(mine.tallies || {}).forEach(function (tally) {
+        var scores = mine.tallies[tally];
+        var edges = bins[tally];
+        if (edges) {
+          Object.keys(scores).forEach(function (score) {
+            var p = panel(box, tally + " · " + score);
+            var div = el("div", "plot-div");
+            p.appendChild(div);
+            plots.push(function () {
+              var traces = [];
+              [[r.label, mine], [refLabel, ref]].forEach(function (pair) {
+                if (!pair[1] || !pair[1].tallies[tally] || !pair[1].tallies[tally][score]) return;
+                var xy = vv.stepXY(edges, arr(pair[1].tallies[tally][score].mean));
+                traces.push({ x: xy.x, y: xy.y, name: nameOf(pair[0], r), type: "scatter", mode: "lines",
+                              line: { color: COLORS[pair[0] === r.label ? r.family : pair[0]], width: 1.5,
+                                      dash: pair[0] === r.label ? "solid" : "dash" } });
+              });
+              var layout = vv.plotlyLayout({ height: 340, legend: { orientation: "h", y: 1.12 },
+                xaxis: vv.axisDefaults({ type: "log", title: { text: "Energy (eV)" } }),
+                yaxis: vv.axisDefaults({ type: "log" }) });
+              window.Plotly.newPlot(div, traces, layout, { responsive: true, displaylogo: false });
+            });
+          });
+        } else {
+          var rows = [];
+          Object.keys(scores).forEach(function (score) {
+            var a = arr(scores[score].mean), sa = arr(scores[score].std);
+            var b = ref && ref.tallies[tally] && ref.tallies[tally][score];
+            var bm = b ? arr(b.mean) : null, bs = b ? arr(b.std) : null;
+            (a || []).forEach(function (v, i) {
+              var diff = (bm && bm[i]) ? (v - bm[i]) : null;
+              var sig = (diff !== null && sa && bs) ? Math.sqrt(sa[i] * sa[i] + bs[i] * bs[i]) : null;
+              rows.push([score + (a.length > 1 ? " [" + i + "]" : ""),
+                         vv.fmtNum(v) + (sa ? " ± " + vv.fmtNum(sa[i], 2) : ""),
+                         bm ? vv.fmtNum(bm[i]) + (bs ? " ± " + vv.fmtNum(bs[i], 2) : "") : "",
+                         (bm && bm[i]) ? vv.fmtNum(v / bm[i], 5) : "",
+                         sig ? (diff / sig).toFixed(2) : ""]);
+            });
+          });
+          var p = panel(box, tally);
+          p.appendChild(vv.domTable(["Score", r.label, refLabel ? nameOf(refLabel, r) : "", "C/R", "σ apart"], rows, 1));
+        }
+      });
+      return plots.length ? vv.ensurePlotly().then(function () { plots.forEach(function (f) { f(); }); })
+                          : Promise.resolve();
+    }
+
+    function depletionDetail(box, r, loaded) {
+      var mine = loaded[r.label].results.densities, refLabel = Object.keys(loaded).filter(function (l) { return l !== r.label; })[0];
+      var ref = refLabel ? loaded[refLabel].results.densities : null;
+      var last = mine[mine.length - 1], refLast = ref ? ref[ref.length - 1] : {};
+      var names = Object.keys(last).sort(function (a, b) { return last[b] - last[a]; }).slice(0, 25);
+      var rows = names.map(function (n) {
+        var a = last[n], b = refLast[n];
+        return [n, vv.fmtNum(a), b !== undefined ? vv.fmtNum(b) : "", b ? vv.fmtPct(100 * Math.abs(a - b) / Math.max(a, b)) : ""];
+      });
+      var p = panel(box, "Densities at the last step, the 25 largest (atom/b-cm)");
+      p.appendChild(vv.domTable(["Nuclide", r.label, refLabel ? nameOf(refLabel, r) : "", "Difference"], rows, 1));
+      return Promise.resolve();
+    }
+
+    function caseDetail(box, r, loaded) {
+      var m = M[r.model];
+      var meas = loaded.measurement ? loaded.measurement.results : null;
+      var x = (m.x && meas) ? meas[m.x] : null;
+      function values(label) {
+        var res = loaded[label].results;
+        return arr(label === r.label ? res.values : res[m.value]);
+      }
+      var labels = Object.keys(loaded);
+      if (!x) {
+        var e = meas ? arr(meas[m.value]) : null;
+        var rows = labels.map(function (label) {
+          var v = values(label), s = label === "measurement" && m.sigma ? arr(meas[m.sigma]) : null;
+          return [nameOf(label, r), v ? vv.fmtNum(v[0]) + (s ? " ± " + vv.fmtNum(s[0], 2) : "") : "n/a",
+                  (label !== "measurement" && e && v && e[0] > 0) ? vv.fmtNum(v[0] / e[0], 4) : ""];
+        });
+        panel(box, m.quantity + " (" + m.unit + ")").appendChild(vv.domTable(["", m.quantity, "C/E"], rows, 1));
+        return Promise.resolve();
+      }
+      var p = panel(box, m.quantity + " (" + m.unit + ")");
+      var div = el("div", "plot-div");
+      p.appendChild(div);
+      return vv.ensurePlotly().then(function () {
+        var traces = [], ratios = [];
+        var e = arr(meas[m.value]);
+        labels.forEach(function (label) {
+          var v = values(label);
+          if (!v) return;
+          var key = label === r.label ? r.family : label;
+          var t = { x: x, y: v, name: nameOf(label, r), type: "scatter" };
+          if (label === "measurement") {
+            t.mode = "markers";
+            t.marker = { color: COLORS.measurement, size: 6 };
+            if (m.sigma) t.error_y = { type: "data", array: arr(meas[m.sigma]), visible: true, thickness: 1 };
+          } else {
+            t.mode = "lines+markers";
+            t.marker = { size: 4 };
+            t.line = { color: COLORS[key], width: 2, dash: label === r.label ? "solid" : "dash" };
+            ratios.push({ x: x, y: v.map(function (c, i) { return (c > 0 && e[i] > 0) ? c / e[i] : null; }),
+                          type: "scatter", mode: "lines+markers", xaxis: "x", yaxis: "y2", showlegend: false,
+                          marker: { size: 4 }, line: { color: COLORS[key], width: 1.5 } });
+          }
+          traces.push(t);
+        });
+        var layout = vv.plotlyLayout({ height: 520, margin: { l: 60, r: 16, t: 34, b: 60 }, legend: { orientation: "h", y: 1.08 },
+          xaxis: vv.axisDefaults({ type: "log", anchor: "y2", title: { text: "Time" + (meas.time_unit ? " (" + meas.time_unit + ")" : " (s)") } }),
+          yaxis: vv.axisDefaults({ type: "log", title: { text: m.unit }, domain: [0.36, 1] }),
+          yaxis2: vv.axisDefaults({ type: "log", title: { text: "C/E" }, domain: [0, 0.28] }) });
+        window.Plotly.newPlot(div, traces.concat(ratios), layout, { responsive: true, displaylogo: false });
+      });
+    }
+
+    function detail(box, r) {
+      var m = M[r.model];
+      var links = el("p", "links");
+      var a = el("a", null, "About the " + m.title + " benchmark");
+      a.href = m.page;
+      links.appendChild(a);
+      box.appendChild(links);
+      var line = el("div", "refs");
+      line.appendChild(el("span", null, r.label + " " + r.build));
+      line.appendChild(el("span", null, r.note));
+      Object.keys(r.distances).forEach(function (ref) {
+        var s = el("span", null, "from " + (R[ref] || ref) + " ");
+        s.appendChild(el("strong", null, fmtDistance(r.model, r.distances[ref])));
+        if (r.previous && r.previous.distances[ref] !== undefined) {
+          s.appendChild(document.createTextNode(" (was " + fmtDistance(r.model, r.previous.distances[ref]) + ")"));
+        }
+        line.appendChild(s);
+      });
+      box.appendChild(line);
+      var labels = Object.keys(r.files);
+      var status = el("p", "note", "Loading records...");
+      box.appendChild(status);
+      Promise.all(labels.map(function (label) { return vv.fetchRecord(r.files[label]); }))
+        .then(function (records) {
+          status.remove();
+          var loaded = {};
+          labels.forEach(function (label, i) { loaded[label] = { results: vv.decodeNp(records[i].results || {}) }; });
+          var grid = el("div", "detail-grid");
+          box.appendChild(grid);
+          var show = m.kind === "case" ? caseDetail : m.kind === "depletion" ? depletionDetail : transportDetail;
+          return show(grid, r, loaded);
+        })
+        .catch(function (err) {
+          status.textContent = "";
+          box.appendChild(el("p", "error", "Could not show this result: " + err.message));
+        });
+    }
+
+    $("app").hidden = false;
+    var x = vv.explorer({
+      mount: $("app"),
+      records: idx.rows,
+      noun: "results",
+      caption: "Each result of yamc and yani, graded against its reference",
+      filters: [
+        { key: "family", label: "Code" },
+        { key: "model", label: "Benchmark", format: function (v) { return M[v] ? M[v].title : v; } },
+        { key: "library", label: "Data" },
+        { key: "band", label: "Grade", format: function (v) { return v === null || v === "null" ? "not graded" : v; } }
+      ],
+      toggles: [
+        { key: "graded", label: "Graded only", test: function (r) { return r.band !== null; } },
+        { key: "dropped", label: "Dropped a band", test: function (r) { return moved(r) > 0; } }
+      ],
+      columns: columns,
+      sort: { key: "band", dir: -1 },
+      summary: summary,
+      detail: detail
+    });
+    function fromHash() {
+      var wanted = /model=([^&]+)/.exec(location.hash);
+      if (wanted) x.setFilter("model", decodeURIComponent(wanted[1]));
+    }
+    window.addEventListener("hashchange", fromHash);
+    fromHash();
+  }
+
+  vv.loadIndex("index.json", $("load-error"),
+               "To preview locally, run python site/build.py and serve the folder it writes (python -m http.server -d _site).")
+    .then(boot, function () { /* the error box says what went wrong */ });
+})();
+</script>
+</body>
+</html>
