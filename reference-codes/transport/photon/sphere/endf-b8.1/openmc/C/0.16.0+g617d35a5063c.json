@@ -1,0 +1,309 @@
+{
+  "schema": 1,
+  "library": "endf-b8.1",
+  "code": "openmc",
+  "item": "C",
+  "code_identity": {
+    "name": "openmc",
+    "version": "0.16.0",
+    "commit": "617d35a5063c57796b43428bc401e627d2011046",
+    "dirty": null,
+    "binary_sha": null,
+    "backend": "cpu",
+    "build_id": "0.16.0+g617d35a5063c"
+  },
+  "settings": {
+    "model": "photon/sphere",
+    "library": "endf-b8.1",
+    "item": "C",
+    "transport": [
+      "photon"
+    ],
+    "batches": 10,
+    "particles": 5000000,
+    "seed": 1,
+    "electron_treatment": null,
+    "decay_photons": null,
+    "surfaces": {
+      "outer": {
+        "kind": "sphere",
+        "radius": 35.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "offset": null,
+        "boundary": "vacuum"
+      }
+    },
+    "materials": {
+      "item": {
+        "composition": {
+          "C": 1.0
+        },
+        "density": 1.0,
+        "temperature": 294.0,
+        "fractions": "atom"
+      }
+    },
+    "cells": {
+      "sphere": {
+        "region": "-outer",
+        "material": "item"
+      }
+    },
+    "sources": [
+      {
+        "particle": "photon",
+        "energies": [
+          1000000.0
+        ],
+        "probabilities": [
+          1.0
+        ],
+        "histogram": false,
+        "strength": 1.0,
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "ring": null,
+        "direction": null
+      }
+    ],
+    "tallies": [
+      {
+        "name": "photon",
+        "cell": "sphere",
+        "surface": null,
+        "particles": [
+          "photon"
+        ],
+        "scores": [
+          "flux",
+          "coherent-scatter",
+          "incoherent-scatter",
+          "photoelectric",
+          "pair-production"
+        ],
+        "reactions": false,
+        "exclude_mts": [],
+        "group_structure": null,
+        "energy_bins": null
+      },
+      {
+        "name": "photon_spectrum",
+        "cell": "sphere",
+        "surface": null,
+        "particles": [
+          "photon"
+        ],
+        "scores": [
+          "flux"
+        ],
+        "reactions": false,
+        "exclude_mts": [],
+        "group_structure": null,
+        "energy_bins": [
+          1000.0,
+          5000.0,
+          10000.0,
+          20000.0,
+          50000.0,
+          100000.0,
+          200000.0,
+          300000.0,
+          400000.0,
+          500000.0,
+          511000.0,
+          600000.0,
+          800000.0,
+          1000000.0,
+          1500000.0,
+          2000000.0,
+          3000000.0,
+          4000000.0,
+          5000000.0,
+          6000000.0,
+          8000000.0,
+          10000000.0,
+          12000000.0,
+          15000000.0,
+          20000000.0
+        ]
+      }
+    ],
+    "depletion": null,
+    "data": null,
+    "measure": null
+  },
+  "settings_hash": "7f81cc24feb18e40",
+  "run": {
+    "date": "2026-12-19T19:46:17+00:00",
+    "host": null,
+    "elapsed_seconds": 186.45078999500004
+  },
+  "results": {
+    "tallies": {
+      "photon": {
+        "flux": {
+          "mean": {
+            "_np_array": 61.688467603461085,
+            "_dtype": "float64"
+          },
+          "std": {
+            "_np_array": 0.004673898383191999,
+            "_dtype": "float64"
+          }
+        },
+        "coherent-scatter": {
+          "mean": {
+            "_np_array": 0.2928785455651962,
+            "_dtype": "float64"
+          },
+          "std": {
+            "_np_array": 8.157902004390787e-05,
+            "_dtype": "float64"
+          }
+        },
+        "incoherent-scatter": {
+          "mean": {
+            "_np_array": 7.0861778085668785,
+            "_dtype": "float64"
+          },
+          "std": {
+            "_np_array": 0.0008514477828387716,
+            "_dtype": "float64"
+          }
+        },
+        "photoelectric": {
+          "mean": {
+            "_np_array": 0.31407992507573373,
+            "_dtype": "float64"
+          },
+          "std": {
+            "_np_array": 0.0001125350737705673,
+            "_dtype": "float64"
+          }
+        },
+        "pair-production": {
+          "mean": {
+            "_np_array": 0.0,
+            "_dtype": "float64"
+          },
+          "std": {
+            "_np_array": 0.0,
+            "_dtype": "float64"
+          }
+        }
+      },
+      "photon_spectrum": {
+        "flux": {
+          "mean": {
+            "_np_array": [
+              0.0002183036084857014,
+              0.0015061476176985793,
+              0.01778111386901038,
+              7.144170611944108,
+              12.37987022208584,
+              10.811264716574025,
+              5.78189955801015,
+              2.843755804691207,
+              1.933972835747079,
+              0.18466783274111098,
+              1.3792885241546027,
+              2.6812679772330195,
+              16.52880395518269,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "_dtype": "float64"
+          },
+          "std": {
+            "_np_array": [
+              5.145939902143449e-07,
+              4.555407809766749e-06,
+              4.593852446130527e-05,
+              0.0021601408740207057,
+              0.003786954121033497,
+              0.0011395625621998685,
+              0.0010911689369652417,
+              0.001221541375700876,
+              0.0006307766423406675,
+              0.0003006169059905532,
+              0.0008401241612999631,
+              0.0011770195307322668,
+              0.0025325107778347653,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "_dtype": "float64"
+          }
+        }
+      }
+    },
+    "energy_bins": {
+      "photon_spectrum": {
+        "_np_array": [
+          1000.0,
+          5000.0,
+          10000.0,
+          20000.0,
+          50000.0,
+          100000.0,
+          200000.0,
+          300000.0,
+          400000.0,
+          500000.0,
+          511000.0,
+          600000.0,
+          800000.0,
+          1000000.0,
+          1500000.0,
+          2000000.0,
+          3000000.0,
+          4000000.0,
+          5000000.0,
+          6000000.0,
+          8000000.0,
+          10000000.0,
+          12000000.0,
+          15000000.0,
+          20000000.0
+        ],
+        "_dtype": "float64"
+      }
+    },
+    "particles_per_second": 269376.9846719908
+  },
+  "data": {
+    "cross_sections": "https://anl.box.com/shared/static/6qr7jezzihkj9p9esl5jn19qgpujyjyz.xz",
+    "cross_sections_archive_sha256": "b7ad59cb4a3d76d8a291326093a98507f8d24b6e6af629116d3f7dc85f83c4cb",
+    "processing": "NJOY 2016.78",
+    "processing_source": "https://openmc.org/data/ (the HDF5 files do not record it)",
+    "chain": "chain_endf_b8.1.xml from the openmc_data 2.4.0 wheel on PyPI, the last release to ship it",
+    "cross_sections_xml_sha256": "b8ffb6104a946bf951dc0f3b9a1f57a60f7f57c4b308cd66df4fd3dd4bc557ce",
+    "chain_sha256": "acbc5f9cd454361fc49462d6ad28d6881cf16070ee917c53b9b8e587e0a5bdc6"
+  }
+}

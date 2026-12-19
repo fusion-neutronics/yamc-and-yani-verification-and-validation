@@ -1,0 +1,1355 @@
+{
+  "schema": 1,
+  "library": "endf-b8.1",
+  "code": "openmc",
+  "item": "pf_coil_2",
+  "code_identity": {
+    "name": "openmc",
+    "version": "0.16.0",
+    "commit": "617d35a5063c57796b43428bc401e627d2011046",
+    "dirty": null,
+    "binary_sha": null,
+    "backend": "cpu",
+    "build_id": "0.16.0+g617d35a5063c"
+  },
+  "settings": {
+    "model": "neutron/tokamak",
+    "library": "endf-b8.1",
+    "item": null,
+    "transport": [
+      "neutron"
+    ],
+    "batches": 5,
+    "particles": 2000000,
+    "seed": 1,
+    "electron_treatment": null,
+    "decay_photons": null,
+    "surfaces": {
+      "central_column": {
+        "kind": "cylinder",
+        "radius": 100.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "inner": {
+        "kind": "sphere",
+        "radius": 480.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "middle": {
+        "kind": "sphere",
+        "radius": 500.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "outer": {
+        "kind": "sphere",
+        "radius": 600.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "floor_top": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": -650.0,
+        "boundary": "transmission"
+      },
+      "floor_bottom": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": -950.0,
+        "boundary": "transmission"
+      },
+      "wall_in_xmin": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "x",
+        "offset": -1675.0,
+        "boundary": "transmission"
+      },
+      "wall_in_xmax": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "x",
+        "offset": 1675.0,
+        "boundary": "transmission"
+      },
+      "wall_in_ymin": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "y",
+        "offset": -1675.0,
+        "boundary": "transmission"
+      },
+      "wall_in_ymax": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "y",
+        "offset": 1675.0,
+        "boundary": "transmission"
+      },
+      "wall_out_xmin": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "x",
+        "offset": -1875.0,
+        "boundary": "transmission"
+      },
+      "wall_out_xmax": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "x",
+        "offset": 1875.0,
+        "boundary": "transmission"
+      },
+      "wall_out_ymin": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "y",
+        "offset": -1875.0,
+        "boundary": "transmission"
+      },
+      "wall_out_ymax": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "y",
+        "offset": 1875.0,
+        "boundary": "transmission"
+      },
+      "ceiling_bottom": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": 1175.0,
+        "boundary": "transmission"
+      },
+      "ceiling_top": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": 1325.0,
+        "boundary": "transmission"
+      },
+      "bound_xmin": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "x",
+        "offset": -1975.0,
+        "boundary": "vacuum"
+      },
+      "bound_xmax": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "x",
+        "offset": 1975.0,
+        "boundary": "vacuum"
+      },
+      "bound_ymin": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "y",
+        "offset": -1975.0,
+        "boundary": "vacuum"
+      },
+      "bound_ymax": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "y",
+        "offset": 1975.0,
+        "boundary": "vacuum"
+      },
+      "bound_zmin": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": -1050.0,
+        "boundary": "vacuum"
+      },
+      "bound_zmax": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": 1425.0,
+        "boundary": "vacuum"
+      },
+      "pf1_in": {
+        "kind": "cylinder",
+        "radius": 125.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "pf1_out": {
+        "kind": "cylinder",
+        "radius": 175.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "pf1_top": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": 675.0,
+        "boundary": "transmission"
+      },
+      "pf1_bottom": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": 625.0,
+        "boundary": "transmission"
+      },
+      "pf2_in": {
+        "kind": "cylinder",
+        "radius": 125.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "pf2_out": {
+        "kind": "cylinder",
+        "radius": 175.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "pf2_top": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": -595.0,
+        "boundary": "transmission"
+      },
+      "pf2_bottom": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": -645.0,
+        "boundary": "transmission"
+      },
+      "pf3_in": {
+        "kind": "cylinder",
+        "radius": 625.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "pf3_out": {
+        "kind": "cylinder",
+        "radius": 675.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "pf3_top": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": 375.0,
+        "boundary": "transmission"
+      },
+      "pf3_bottom": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": 325.0,
+        "boundary": "transmission"
+      },
+      "pf4_in": {
+        "kind": "cylinder",
+        "radius": 625.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "pf4_out": {
+        "kind": "cylinder",
+        "radius": 675.0,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": null,
+        "boundary": "transmission"
+      },
+      "pf4_top": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": -325.0,
+        "boundary": "transmission"
+      },
+      "pf4_bottom": {
+        "kind": "plane",
+        "radius": null,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "z",
+        "offset": -375.0,
+        "boundary": "transmission"
+      }
+    },
+    "materials": {
+      "tungsten": {
+        "composition": {
+          "W": 1.0
+        },
+        "density": 19.3,
+        "temperature": 294.0,
+        "fractions": "atom"
+      },
+      "breeder": {
+        "composition": {
+          "Li6": 2.4,
+          "Li7": 1.6,
+          "Si": 1.0,
+          "O": 4.0
+        },
+        "density": 2.4,
+        "temperature": 294.0,
+        "fractions": "atom"
+      },
+      "eurofer": {
+        "composition": {
+          "Fe": 0.885,
+          "Cr": 0.094,
+          "W": 0.003,
+          "Mn": 0.004,
+          "C": 0.014
+        },
+        "density": 7.8,
+        "temperature": 294.0,
+        "fractions": "atom"
+      },
+      "magnet": {
+        "composition": {
+          "Cu": 0.6,
+          "Nb": 0.3,
+          "Sn": 0.1
+        },
+        "density": 8.9,
+        "temperature": 294.0,
+        "fractions": "atom"
+      },
+      "concrete": {
+        "composition": {
+          "O": 0.532,
+          "Si": 0.337,
+          "Al": 0.034,
+          "H": 0.023,
+          "Na": 0.016
+        },
+        "density": 2.3,
+        "temperature": 294.0,
+        "fractions": "atom"
+      },
+      "air": {
+        "composition": {
+          "N": 0.7847,
+          "O": 0.2105
+        },
+        "density": 0.001225,
+        "temperature": 294.0,
+        "fractions": "atom"
+      }
+    },
+    "cells": {
+      "central_column": {
+        "region": "-central_column & -outer",
+        "material": "eurofer"
+      },
+      "firstwall": {
+        "region": "-middle & +inner & +central_column",
+        "material": "tungsten"
+      },
+      "blanket": {
+        "region": "+middle & -outer & +central_column",
+        "material": "breeder"
+      },
+      "inner_vessel": {
+        "region": "+central_column & -inner",
+        "material": null
+      },
+      "floor": {
+        "region": "+wall_out_xmin & -wall_out_xmax & +wall_out_ymin & -wall_out_ymax & -floor_top & +floor_bottom",
+        "material": "concrete"
+      },
+      "bioshield_wall": {
+        "region": "+wall_out_xmin & -wall_out_xmax & +wall_out_ymin & -wall_out_ymax & (-wall_in_xmin | +wall_in_xmax | -wall_in_ymin | +wall_in_ymax) & -ceiling_bottom & +floor_top",
+        "material": "concrete"
+      },
+      "bioshield_ceiling": {
+        "region": "+wall_out_xmin & -wall_out_xmax & +wall_out_ymin & -wall_out_ymax & -ceiling_top & +ceiling_bottom",
+        "material": "concrete"
+      },
+      "void_gap_side": {
+        "region": "+bound_xmin & -bound_xmax & +bound_ymin & -bound_ymax & (-wall_out_xmin | +wall_out_xmax | -wall_out_ymin | +wall_out_ymax) & -ceiling_top & +floor_bottom",
+        "material": null
+      },
+      "void_gap_top": {
+        "region": "+bound_xmin & -bound_xmax & +bound_ymin & -bound_ymax & -bound_zmax & +ceiling_top",
+        "material": null
+      },
+      "void_gap_bottom": {
+        "region": "+bound_xmin & -bound_xmax & +bound_ymin & -bound_ymax & -floor_bottom & +bound_zmin",
+        "material": null
+      },
+      "air_a": {
+        "region": "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -ceiling_bottom & +pf1_top",
+        "material": "air"
+      },
+      "air_b": {
+        "region": "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf1_top & +pf1_bottom & (+pf1_out | -pf1_in)",
+        "material": "air"
+      },
+      "air_c": {
+        "region": "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf1_bottom & +pf3_top & +outer",
+        "material": "air"
+      },
+      "air_d": {
+        "region": "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf3_top & +pf3_bottom & +outer & (+pf3_out | -pf3_in)",
+        "material": "air"
+      },
+      "air_e": {
+        "region": "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf3_bottom & +pf4_top & +outer",
+        "material": "air"
+      },
+      "air_f": {
+        "region": "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf4_top & +pf4_bottom & +outer & (+pf4_out | -pf4_in)",
+        "material": "air"
+      },
+      "air_g": {
+        "region": "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf4_bottom & +pf2_top & +outer",
+        "material": "air"
+      },
+      "air_h": {
+        "region": "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf2_top & +pf2_bottom & +outer & (+pf2_out | -pf2_in)",
+        "material": "air"
+      },
+      "air_i": {
+        "region": "+wall_in_xmin & -wall_in_xmax & +wall_in_ymin & -wall_in_ymax & -pf2_bottom & +floor_top",
+        "material": "air"
+      },
+      "pf_coil_1": {
+        "region": "+pf1_in & -pf1_out & -pf1_top & +pf1_bottom",
+        "material": "magnet"
+      },
+      "pf_coil_2": {
+        "region": "+pf2_in & -pf2_out & -pf2_top & +pf2_bottom",
+        "material": "magnet"
+      },
+      "pf_coil_3": {
+        "region": "+pf3_in & -pf3_out & -pf3_top & +pf3_bottom",
+        "material": "magnet"
+      },
+      "pf_coil_4": {
+        "region": "+pf4_in & -pf4_out & -pf4_top & +pf4_bottom",
+        "material": "magnet"
+      }
+    },
+    "sources": [
+      {
+        "particle": "neutron",
+        "energies": [
+          14060000.0
+        ],
+        "probabilities": [
+          1.0
+        ],
+        "histogram": false,
+        "strength": 1.0,
+        "position": null,
+        "ring": [
+          300.0,
+          0.0
+        ],
+        "direction": null
+      }
+    ],
+    "tallies": [
+      {
+        "name": "central_column",
+        "cell": "central_column",
+        "surface": null,
+        "particles": [
+          "neutron"
+        ],
+        "scores": [
+          "flux"
+        ],
+        "reactions": false,
+        "exclude_mts": [],
+        "group_structure": "VITAMIN-J-175",
+        "energy_bins": null
+      },
+      {
+        "name": "firstwall",
+        "cell": "firstwall",
+        "surface": null,
+        "particles": [
+          "neutron"
+        ],
+        "scores": [
+          "flux"
+        ],
+        "reactions": false,
+        "exclude_mts": [],
+        "group_structure": "VITAMIN-J-175",
+        "energy_bins": null
+      },
+      {
+        "name": "blanket",
+        "cell": "blanket",
+        "surface": null,
+        "particles": [
+          "neutron"
+        ],
+        "scores": [
+          "flux"
+        ],
+        "reactions": false,
+        "exclude_mts": [],
+        "group_structure": "VITAMIN-J-175",
+        "energy_bins": null
+      },
+      {
+        "name": "inner_vessel",
+        "cell": "inner_vessel",
+        "surface": null,
+        "particles": [
+          "neutron"
+        ],
+        "scores": [
+          "flux"
+        ],
+        "reactions": false,
+        "exclude_mts": [],
+        "group_structure": "VITAMIN-J-175",
+        "energy_bins": null
+      },
+      {
+        "name": "pf_coil_1",
+        "cell": "pf_coil_1",
+        "surface": null,
+        "particles": [
+          "neutron"
+        ],
+        "scores": [
+          "flux"
+        ],
+        "reactions": false,
+        "exclude_mts": [],
+        "group_structure": "VITAMIN-J-175",
+        "energy_bins": null
+      },
+      {
+        "name": "pf_coil_2",
+        "cell": "pf_coil_2",
+        "surface": null,
+        "particles": [
+          "neutron"
+        ],
+        "scores": [
+          "flux"
+        ],
+        "reactions": false,
+        "exclude_mts": [],
+        "group_structure": "VITAMIN-J-175",
+        "energy_bins": null
+      },
+      {
+        "name": "pf_coil_3",
+        "cell": "pf_coil_3",
+        "surface": null,
+        "particles": [
+          "neutron"
+        ],
+        "scores": [
+          "flux"
+        ],
+        "reactions": false,
+        "exclude_mts": [],
+        "group_structure": "VITAMIN-J-175",
+        "energy_bins": null
+      },
+      {
+        "name": "pf_coil_4",
+        "cell": "pf_coil_4",
+        "surface": null,
+        "particles": [
+          "neutron"
+        ],
+        "scores": [
+          "flux"
+        ],
+        "reactions": false,
+        "exclude_mts": [],
+        "group_structure": "VITAMIN-J-175",
+        "energy_bins": null
+      }
+    ],
+    "depletion": null,
+    "data": null,
+    "measure": null
+  },
+  "settings_hash": "4d47287cc5c6b595",
+  "run": {
+    "date": "2026-12-19T13:51:57+00:00",
+    "host": null,
+    "elapsed_seconds": 54.042793221125
+  },
+  "results": {
+    "tallies": {
+      "pf_coil_2": {
+        "flux": {
+          "mean": {
+            "_np_array": [
+              1.4293895603309816e-06,
+              1.0425836651960304e-06,
+              3.950857557913818e-07,
+              3.872781122717954e-07,
+              0.0,
+              0.0,
+              0.0,
+              4.2442111748947685e-07,
+              4.125556871806747e-06,
+              2.1357014831540047e-06,
+              3.457862858232626e-07,
+              1.4741555632247234e-06,
+              3.598646142538597e-06,
+              4.932795862574581e-06,
+              8.387822129485928e-06,
+              3.722945746873779e-06,
+              2.4258328173387654e-06,
+              2.9698507974498087e-06,
+              3.286414885319234e-06,
+              2.720844551179537e-06,
+              1.3500562909820926e-06,
+              3.0157802156041097e-06,
+              1.4164930445345406e-06,
+              1.5302459803555862e-06,
+              1.115129181473607e-06,
+              4.3023405301395994e-07,
+              4.061970650564706e-06,
+              5.454053568346735e-06,
+              3.7046672940387878e-06,
+              2.7806060091458296e-06,
+              5.142792811087953e-07,
+              1.3573359945224627e-06,
+              6.801141023658632e-06,
+              4.012072099903182e-06,
+              7.803452186145729e-06,
+              9.354725325971304e-06,
+              2.506434511313232e-07,
+              2.398851615532219e-06,
+              5.069122483066875e-07,
+              6.282505938868898e-07,
+              2.4298466858314508e-06,
+              3.156279049768762e-06,
+              5.530552031048116e-06,
+              1.18884414275017e-05,
+              7.085171525804225e-06,
+              4.123085733187551e-06,
+              1.4015285488721768e-05,
+              2.062488924029226e-06,
+              1.8743676078765162e-06,
+              1.6363526142641352e-05,
+              9.127598412896305e-06,
+              1.7390966235502342e-06,
+              6.069115018060942e-07,
+              5.1056970684247775e-08,
+              1.2502977891033487e-06,
+              1.228396368618205e-07,
+              2.027060364685828e-08,
+              9.269375796676479e-07,
+              9.178641953956256e-07,
+              7.945418147161996e-07,
+              2.2636989930563837e-06,
+              1.6720847940422555e-06,
+              3.0395720727715e-06,
+              1.619238044245209e-06,
+              3.6748433199411083e-06,
+              1.3164018397884962e-06,
+              2.335939825480333e-06,
+              9.223644680623897e-07,
+              1.8933140978676805e-07,
+              1.1775729468822181e-06,
+              7.345295315909097e-07,
+              9.237189689284338e-08,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              5.6949976766151e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "_dtype": "float64"
+          },
+          "std": {
+            "_np_array": [
+              1.2442705900657022e-06,
+              4.630778075645122e-07,
+              3.950857557913818e-07,
+              3.8727811227179545e-07,
+              0.0,
+              0.0,
+              0.0,
+              4.2442111748947685e-07,
+              2.6682980152618353e-06,
+              2.135701483154005e-06,
+              2.5222340290455646e-07,
+              1.4741555632247232e-06,
+              2.2425602146596813e-06,
+              2.277117683684298e-06,
+              5.618238895344101e-06,
+              3.497388589869363e-06,
+              1.8548152028233178e-06,
+              2.9698507974498087e-06,
+              3.2364333172604187e-06,
+              2.7208445511795373e-06,
+              1.3500562909820926e-06,
+              2.5128910695823964e-06,
+              1.4164930445345403e-06,
+              1.5302459803555862e-06,
+              7.019735570992909e-07,
+              4.302340530139599e-07,
+              2.145577661859263e-06,
+              3.3702136237133787e-06,
+              2.4076090486733203e-06,
+              1.7071972477371558e-06,
+              5.142792811087953e-07,
+              8.434727782196523e-07,
+              4.300610988784695e-06,
+              1.8037738409583225e-06,
+              3.973025932179622e-06,
+              4.681650078192696e-06,
+              2.129937289925404e-07,
+              1.5305599761542605e-06,
+              3.2968715506847244e-07,
+              4.1015765752512807e-07,
+              1.5229257787437836e-06,
+              2.2024189726021084e-06,
+              4.076224510205267e-06,
+              5.150722358317357e-06,
+              3.968381711929999e-06,
+              2.82896165663051e-06,
+              6.7520018427631144e-06,
+              8.027175529178404e-07,
+              9.189807338123454e-07,
+              5.421326638830537e-06,
+              3.636400914792703e-06,
+              8.106701883193925e-07,
+              4.013276340841477e-07,
+              5.1056970684247775e-08,
+              1.2502977891033489e-06,
+              1.0587920725068684e-07,
+              2.0270603646858282e-08,
+              9.269375796676479e-07,
+              9.178641953956258e-07,
+              7.945418147161996e-07,
+              1.394240903042764e-06,
+              8.374594936374781e-07,
+              1.3988317782257361e-06,
+              8.95425639057422e-07,
+              1.8946372687737507e-06,
+              9.106224487754694e-07,
+              1.4423872714604584e-06,
+              7.61481773909885e-07,
+              1.757555007319887e-07,
+              5.074280884041084e-07,
+              4.5736771224515175e-07,
+              5.6578516578147385e-08,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              5.694997676615101e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "_dtype": "float64"
+          }
+        }
+      }
+    },
+    "energy_bins": {
+      "pf_coil_2": {
+        "_np_array": [
+          1e-05,
+          0.1,
+          0.41399,
+          0.53158,
+          0.68256,
+          0.87643,
+          1.1253,
+          1.445,
+          1.8554,
+          2.3824,
+          3.059,
+          3.9279,
+          5.0435,
+          6.4759,
+          8.3153,
+          10.677,
+          13.71,
+          17.604,
+          22.603,
+          29.023,
+          37.266,
+          47.851,
+          61.442,
+          78.893,
+          101.3,
+          130.07,
+          167.02,
+          214.45,
+          275.36,
+          353.58,
+          454.0,
+          582.95,
+          748.52,
+          961.12,
+          1234.1,
+          1584.6,
+          2034.7,
+          2248.7,
+          2485.2,
+          2612.6,
+          2746.5,
+          3035.4,
+          3354.6,
+          3707.4,
+          4307.4,
+          5530.8,
+          7101.7,
+          9118.8,
+          10595.0,
+          11709.0,
+          15034.0,
+          19304.0,
+          21875.0,
+          23579.0,
+          24176.0,
+          24788.0,
+          26058.0,
+          27000.0,
+          28501.0,
+          31828.0,
+          34307.0,
+          40868.0,
+          46309.0,
+          52475.0,
+          56562.0,
+          67380.0,
+          72024.0,
+          79499.0,
+          82503.0,
+          86517.0,
+          98036.0,
+          111090.0,
+          116790.0,
+          122770.0,
+          129070.0,
+          135690.0,
+          142640.0,
+          149960.0,
+          157640.0,
+          165730.0,
+          174220.0,
+          183160.0,
+          192550.0,
+          202420.0,
+          212800.0,
+          223710.0,
+          235180.0,
+          247240.0,
+          273240.0,
+          287250.0,
+          294520.0,
+          297210.0,
+          298490.0,
+          301970.0,
+          333730.0,
+          368830.0,
+          387740.0,
+          407620.0,
+          450490.0,
+          497870.0,
+          523400.0,
+          550230.0,
+          578440.0,
+          608100.0,
+          639280.0,
+          672060.0,
+          706510.0,
+          742740.0,
+          780820.0,
+          820850.0,
+          862940.0,
+          907180.0,
+          961670.0,
+          1002600.0,
+          1108000.0,
+          1164800.0,
+          1224600.0,
+          1287400.0,
+          1353400.0,
+          1422700.0,
+          1495700.0,
+          1572400.0,
+          1653000.0,
+          1737700.0,
+          1826800.0,
+          1920500.0,
+          2019000.0,
+          2122500.0,
+          2231300.0,
+          2306900.0,
+          2345700.0,
+          2365300.0,
+          2385100.0,
+          2466000.0,
+          2592400.0,
+          2725300.0,
+          2865000.0,
+          3011900.0,
+          3166400.0,
+          3328700.0,
+          3678800.0,
+          4065700.0,
+          4493300.0,
+          4723700.0,
+          4965800.0,
+          5220500.0,
+          5488100.0,
+          5769500.0,
+          6065300.0,
+          6376300.0,
+          6592400.0,
+          6703200.0,
+          7046900.0,
+          7408200.0,
+          7788000.0,
+          8187300.0,
+          8607100.0,
+          9048400.0,
+          9512300.0,
+          10000000.0,
+          10513000.0,
+          11052000.0,
+          11618000.0,
+          12214000.0,
+          12523000.0,
+          12840000.0,
+          13499000.0,
+          13840000.0,
+          14191000.0,
+          14550000.0,
+          14918000.0,
+          15683000.0,
+          16487000.0,
+          16905000.0,
+          17332000.0,
+          19640000.0
+        ],
+        "_dtype": "float64"
+      }
+    },
+    "particles_per_second": 23730.621428393573
+  },
+  "data": {
+    "cross_sections": "https://anl.box.com/shared/static/6qr7jezzihkj9p9esl5jn19qgpujyjyz.xz",
+    "cross_sections_archive_sha256": "b7ad59cb4a3d76d8a291326093a98507f8d24b6e6af629116d3f7dc85f83c4cb",
+    "processing": "NJOY 2016.78",
+    "processing_source": "https://openmc.org/data/ (the HDF5 files do not record it)",
+    "chain": "chain_endf_b8.1.xml from the openmc_data 2.4.0 wheel on PyPI, the last release to ship it",
+    "cross_sections_xml_sha256": "b8ffb6104a946bf951dc0f3b9a1f57a60f7f57c4b308cd66df4fd3dd4bc557ce",
+    "chain_sha256": "acbc5f9cd454361fc49462d6ad28d6881cf16070ee917c53b9b8e587e0a5bdc6"
+  }
+}

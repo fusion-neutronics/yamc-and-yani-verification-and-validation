@@ -181,14 +181,14 @@ def run(problem: Problem, cross_sections: Path | str, chain_file: Path | str | N
 
     by_name = {t.name: t for t in problem.tallies}
 
-    # OpenMC scores per source particle; the spec's results are per unit strength.
-    strength = sum(s.strength for s in problem.sources)
+    # OpenMC already scales its tallies by the sources' total strength, so they are
+    # per unit strength as the spec's results are: a single source of strength 2
+    # scores twice what one of strength 1 does.
 
     def particles_summed(mean, std, tally):
         # One cell or surface, so the bins are particles x groups: sum over the particles.
         n = len(by_name[tally].particles)
-        return (strength * mean.reshape(n, -1).sum(axis=0),
-                strength * np.sqrt((std.reshape(n, -1) ** 2).sum(axis=0)))
+        return mean.reshape(n, -1).sum(axis=0), np.sqrt((std.reshape(n, -1) ** 2).sum(axis=0))
 
     if radionuclides is not None:
         tcf = d1s.time_correction_factors(

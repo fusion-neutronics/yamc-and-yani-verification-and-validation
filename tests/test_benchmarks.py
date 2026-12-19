@@ -7,9 +7,12 @@ import pytest
 from vv.records import read_record, record_dir
 
 ROOT = Path(__file__).resolve().parents[1]
-REFERENCE = sorted((ROOT / "reference-codes").rglob("*.json"))
+# A code's run, as vv run files it: <benchmark>/<library>/<code>/<item>/<build_id>.json.
+_runs = [p for p in (ROOT / "experiments").rglob("*.json") if (p.parents[3] / "spec.toml").is_file()]
+REFERENCE = sorted([*(ROOT / "reference-codes").rglob("*.json"), *_runs])
 # Measurements and other codes' results that come with an experiment, one file per item.
-EXPERIMENT = sorted(p for p in (ROOT / "experiments").rglob("*.json") if p.parent.name != "data" and p.name != "cases.json")
+EXPERIMENT = sorted(p for p in (ROOT / "experiments").rglob("*.json")
+                    if p.parent.name != "data" and p.name != "cases.json" and p not in _runs)
 # experiments/<domain>/<benchmark> and reference-codes/<domain>/<family>/<model>.
 BENCHMARKS = sorted(p for p in {*(ROOT / "experiments").glob("*/*"), *(ROOT / "reference-codes").glob("*/*/*")}
                     if p.is_dir() and not p.name.startswith(("_", ".")))
