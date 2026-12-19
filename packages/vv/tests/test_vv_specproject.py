@@ -1,11 +1,14 @@
 """Planning and running the specs through a stand-in runner, on a small made-up library."""
 import io
+import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 import vv
 from vv import records, specproject
+from vv.publish import Entry, Run, blob_id
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -150,3 +153,48 @@ def test_a_record_of_another_problem_does_not_count(project, tmp_path, monkeypat
     record["settings"]["particles"] += 1
     path.write_text(__import__("json").dumps(record))
     assert vv.plan(project, **kw).jobs[0].rows[0].done == 0
+
+
+def _entry(folder, model, code, label, item, results):
+    path = folder / f"{label}-{model.replace('/', '-')}-{item}.json"
+    data = json.dumps({"results": records.encode(results)}).encode()
+    path.write_bytes(data)
+    return Entry(model, "endf-b8.1", code, label, item, "b", None, False, str(path), blob_id(data))
+
+
+def test_grades_take_each_result_against_the_reference_with_its_variant(project, tmp_path):
+    project.graded_against = ("openmc",)
+    flux = lambda m: {"tallies": {"t": {"flux": {"mean": np.array([m, 1.0]), "std": np.array([0.01] * 2)}}}}  # noqa: E731
+    variants = project.specs["secondary-photon/sphere"][1].variant_list()
+    label = lambda code, v: vv.spec.Spec.code_name(code, v)  # noqa: E731
+    e = [_entry(tmp_path, "neutron/sphere", "fake", "fake", "Fe56", flux(1.0)),
+         _entry(tmp_path, "neutron/sphere", "openmc", "openmc", "Fe56", flux(1.0)),
+         _entry(tmp_path, "neutron/sphere", "fake", "fake", "H1", flux(1.0))]  # no reference: not graded
+    for v, (mine, ref) in zip(variants, ((1.0, 1.0), (1.0, 2.0))):
+        e += [_entry(tmp_path, "secondary-photon/sphere", "fake", label("fake", v), "Fe", flux(mine)),
+              _entry(tmp_path, "secondary-photon/sphere", "openmc", label("openmc", v), "Fe", flux(ref))]
+    grades = project.grades(Run([], [], [], e))
+    assert set(grades) == {("neutron/sphere", "endf-b8.1", "fake", "Fe56")} | {
+        ("secondary-photon/sphere", "endf-b8.1", label("fake", v), "Fe") for v in variants}
+    assert grades[("neutron/sphere", "endf-b8.1", "fake", "Fe56")].band == "Excellent"
+    first, second = (grades[("secondary-photon/sphere", "endf-b8.1", label("fake", v), "Fe")] for v in variants)
+    assert first.band == "Excellent" and first.distances == {"openmc": 0.0}
+    assert second.band == "Poor" and second.distances["openmc"] > 1000
+
+
+def test_checkout_records_are_the_references_that_solved_the_same_problem(project, tmp_path):
+    import shutil
+
+    checkout = tmp_path / "checkout"
+    folder = checkout / "reference-codes/transport/neutron/sphere"
+    folder.mkdir(parents=True)
+    shutil.copy(ROOT / "reference-codes/transport/neutron/sphere/spec.toml", folder)
+    p = FakeProject(checkout, tmp_path / "records")
+    s = p.specs["neutron/sphere"][1]
+    ident = lambda v: {"name": "openmc", "version": v, "build_id": v}  # noqa: E731
+    same = specproject.settings(s.problem("endf-b8.1", "Fe56"))
+    match = records.save_record(folder, "endf-b8.1", "openmc", "Fe56", {}, identity=ident("1"), settings=same)
+    other = specproject.settings(s.problem("endf-b8.1", "H1"))
+    records.save_record(folder, "endf-b8.1", "openmc", "H1", {}, identity=ident("1"),
+                        settings={**other, "particles": other["particles"] + 1})  # an older problem
+    assert p.checkout_records("neutron/sphere", "endf-b8.1", "openmc") == [match]

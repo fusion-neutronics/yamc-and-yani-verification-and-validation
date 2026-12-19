@@ -220,6 +220,10 @@ class Project(abc.ABC):
 
     release_check: Optional[ReleaseCheck] = None
     """The fixed set ``vv run --release-check`` runs, or ``None`` if the project has none."""
+    repository: Optional[str] = None
+    """The GitHub repository (``owner/name``) whose releases the published runs are attached to."""
+    asset: str = "vv-records.tar.gz"
+    """The name of the published run's asset on a release; projects sharing a repository need their own."""
 
     def grades(self, run) -> dict[tuple[str, str, str, str], Grade]:
         """The grade of each result in ``run`` that has a reference to be graded against.

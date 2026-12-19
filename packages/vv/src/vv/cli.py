@@ -1,12 +1,12 @@
 """The ``vv`` command: plan, run, compare and publish a verification.
 
-``vv plan`` shows what would run and ``vv run`` runs it. ``vv compare`` shows
-what changed against the run the site shows, and ``vv publish`` opens a pull
-request publishing the records (see :mod:`vv.publish`). ``vv release``, run by
-CI after that merges, makes the release of each published run that has none.
-``vv run --release-check`` runs the project's fixed pre-release set with the
-codes given and lists what got worse, failed or went missing against the
-newest published run (see :mod:`vv.release_check`).
+``vv plan`` shows what would run and ``vv run`` runs it. ``vv run
+--release-check`` runs the project's fixed pre-release set with the codes
+given and lists what got worse, failed or went missing against the newest
+published run (see :mod:`vv.release_check`). ``vv publish <tag>`` attaches
+that set's records, made with the tag's commit, to the release (see
+:mod:`vv.publish`), and can be run again as more are made. ``vv compare``
+shows what changed against the newest published run.
 
 The project comes from the nearest ``vv.toml`` in the current directory or a
 parent, which names it as ``module:attribute``::
@@ -19,9 +19,8 @@ can live in that repository without being installed. Every option is required::
     vv plan --models sphere slab --libraries endf-b8.1 --codes code-a==1.2.0 code-b==0.4.0
     vv run  --models all --libraries endf-b8.1 --codes code-a==1.2.0
     vv compare --models all --libraries endf-b8.1 --codes code-a==1.2.0
-    vv publish --models all --libraries endf-b8.1 --codes code-a==1.2.0
-    vv release
-    vv run --release-check code-a@86ef200e
+    vv run --release-check code-a@v1.3.0
+    vv publish v1.3.0 code-a@v1.3.0
 """
 from __future__ import annotations
 
@@ -78,8 +77,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="command", required=True)
     for name, text in (("plan", "show what would run, what is already done and a rough time"),
                        ("run", "run it, each code in its own environment, with a live display"),
-                       ("compare", "show what changed against the run the site shows"),
-                       ("publish", "open a pull request publishing the records these codes have")):
+                       ("compare", "show what changed against the newest published run")):
         p = sub.add_parser(name, help=text, description=text)
         # vv run --release-check takes its models, libraries and references from the project.
         required = name != "run"
@@ -94,7 +92,10 @@ def _parser() -> argparse.ArgumentParser:
                            help="run the project's fixed pre-release set with these codes and list what got "
                                 "worse, failed or went missing against the newest published run, instead of "
                                 "naming --models, --libraries and --codes")
-    sub.add_parser("release", help="make the release of every published run that has none (run by CI)")
+    text = "attach the release check's records of these codes, made with the tag's commit, to its release"
+    p = sub.add_parser("publish", help=text, description=text)
+    p.add_argument("tag", help="the release's tag")
+    p.add_argument("codes", nargs="+", metavar="CODE", help="the codes as the release check was given them")
     return ap
 
 
@@ -115,20 +116,16 @@ def main(argv: Optional[Sequence[str]] = None, config: Optional[Path] = None) ->
             ap.error(f"the following arguments are required: {', '.join(missing)} (or --release-check CODE)")
     try:
         config = Path(config) if config is not None else find_config(Path.cwd())
-        if args.command == "release":
-            for tag in published.release(config.parent):
-                print(f"released {tag}")
-            return 0
         project = load_project(config)
+        if args.command == "publish":
+            print(published.publish(project, args.tag, args.codes).format())
+            return 0
         kw = dict(models=ALL if args.models == [ALL] else args.models, libraries=args.libraries, codes=args.codes)
         if args.command == "plan":
             print(plan(project, **kw).format())
             return 0
         if args.command == "compare":
             print(published.compare(project, **kw).format())
-            return 0
-        if args.command == "publish":
-            print(published.publish(project, **kw).format())
             return 0
         if args.release_check is not None:
             result, report = release_check(project, args.release_check)
