@@ -16,7 +16,11 @@ with the shape::
      "settings_hash": "...",
      "run": {"date": "2026-11-12T20:41:07+00:00", "host": null,
              "elapsed_seconds": 812.4},
-     "results": {...numpy arrays JSON-encoded...}}
+     "results": {...numpy arrays JSON-encoded...},
+     "data": {...}}                       # optional: which nuclear data files
+
+``data``, when the runner gives it, says which nuclear data files the result
+was made with (see a runner's ``data_identity``), beyond the library's name.
 
 ``code`` is the name the caller files results under (one code can have several,
 for example one per backend). ``code_identity`` is supplied by the caller and
@@ -182,6 +186,7 @@ def save_record(
     identity: Mapping,
     settings: Optional[Mapping] = None,
     elapsed_seconds: Optional[float] = None,
+    data: Optional[Mapping] = None,
 ) -> Path:
     """Write the record of one result from the build ``identity`` names; return its path.
 
@@ -209,6 +214,8 @@ def save_record(
         },
         "results": encode(dict(results)),
     }
+    if data:
+        record["data"] = dict(data)
     with path.open("w") as f:
         json.dump(record, f, indent=2)
     return path
