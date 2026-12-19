@@ -39,7 +39,7 @@ def _entry(root, model, library, label, item, record):
     path = f"cache/{library}/{label}/{item}.json"
     (root / path).parent.mkdir(parents=True, exist_ok=True)
     (root / path).write_bytes(data)
-    return Entry(model, library, label, label, item, "1.0+g0", None, False, path, blob_id(data)), data
+    return Entry(model, library, label, label, item, "1.0+g0", None, False, str(root / path), blob_id(data)), data
 
 
 def test_item_records_groups_a_run_and_writes_the_exact_published_bytes(tmp_path):
@@ -48,7 +48,7 @@ def test_item_records_groups_a_run_and_writes_the_exact_published_bytes(tmp_path
     m, data_m = _entry(root, "sphere", "lib", "measurement", "Fe56", {"results": {"x": 2}})
     run = Run(["code-a==1.0"], ["sphere"], ["lib"], [a, m], tag="vv-1", date="2026-11-28T00:00:00+00:00")
     out = tmp_path / "site"
-    items = site.item_records(root, run, out)
+    items = site.item_records(run, out)
     assert set(items) == {("sphere", "lib", "Fe56")}
     by_label = items[("sphere", "lib", "Fe56")]
     assert by_label["code-a"]["record"]["results"] == {"x": 1}
@@ -58,4 +58,4 @@ def test_item_records_groups_a_run_and_writes_the_exact_published_bytes(tmp_path
                                      "models": ["sphere"], "libraries": ["lib"]}
     assert site.run_summary(None) is None
     # Without a site nothing is written.
-    assert site.item_records(root, run)[("sphere", "lib", "Fe56")]["code-a"]["file"] == by_label["code-a"]["file"]
+    assert site.item_records(run)[("sphere", "lib", "Fe56")]["code-a"]["file"] == by_label["code-a"]["file"]

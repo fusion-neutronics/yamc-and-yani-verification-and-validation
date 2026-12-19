@@ -9,7 +9,7 @@ published record into the site as its exact published bytes::
 
     from vv import site
     site.copy_assets(out)                       # out/vv.css, out/vv.js
-    items = site.item_records(root, run, out)   # out/records/<blob>.json
+    items = site.item_records(run, out)         # out/records/<blob>.json
     index = {"run": site.run_summary(run), ...}
 """
 from __future__ import annotations
@@ -49,23 +49,21 @@ def run_summary(run: Optional[Run]) -> Optional[dict]:
 
 
 def record_path(entry) -> str:
-    """Where a published record is filed in the site, by its git blob id."""
+    """Where a published record is filed in the site, by its blob id, as in its archive."""
     return f"records/{entry.blob}.json"
 
 
-def item_records(root: Path | str, run: Run, site: Path | str | None = None) -> dict:
+def item_records(run: Run, site: Path | str | None = None) -> dict:
     """Every record of ``run``, by ``(model, library, item)`` and then label.
 
     Each value is ``{"file": "records/<blob>.json", "record": <the parsed
-    record>}``. The record is its exact published bytes, read back from git
-    under ``root`` if it has been replaced since (:func:`vv.publish.record_bytes`),
-    and when ``site`` is given those bytes are written there at ``file``, for
-    the page to fetch.
+    record>}``. The record is its exact published bytes
+    (:func:`vv.publish.record_bytes`), and when ``site`` is given those bytes
+    are written there at ``file``, for the page to fetch.
     """
-    root = Path(root)
     out: dict = {}
     for e in run.entries:
-        data = record_bytes(root, e)
+        data = record_bytes(e)
         path = record_path(e)
         if site is not None:
             dest = Path(site) / path

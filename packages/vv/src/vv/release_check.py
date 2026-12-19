@@ -23,6 +23,11 @@ Flagged:
 
 Listed, not flagged: ``better``, and ``new`` (nothing published to compare
 with). The check only reports: whether to release stays a human decision.
+
+The newest published run is the one attached to the newest release of the
+project's repository (see :mod:`vv.publish`). Before anything is published
+every grade is new, and the reference codes, if the check has any, are named
+beside the candidates.
 """
 from __future__ import annotations
 
@@ -30,9 +35,9 @@ import contextlib
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping, Optional, Sequence, TextIO
+from typing import Mapping, Optional, TextIO
 
-from .publish import Run, _load_run, _root, collect, published_runs
+from .publish import Run, collect, newest
 from .runner import ALL, Code, Grade, Project, ReleaseCheck, RunResult, run
 
 FLAGGED = ("worse", "fails", "missing")
@@ -48,9 +53,10 @@ class Setup:
     """A checked release-check request: what runs, and the published run it is compared with."""
 
     check: ReleaseCheck
-    against: Run
+    against: Optional[Run]
+    """The newest published run, or ``None`` when nothing is published yet."""
     references: list[str]
-    """The reference codes, at the versions ``against`` has."""
+    """The reference codes, at the versions ``against`` has (named in the request when nothing is published)."""
     candidates: list[Code]
     published_names: set[str] = field(default_factory=set)
     """The names of the codes ``against`` was run with."""
@@ -60,19 +66,26 @@ class Setup:
         """Every code the check runs: the references, then the candidates."""
         return self.references + [c.spec for c in self.candidates]
 
+    @property
+    def names(self) -> set[str]:
+        """The candidates' names."""
+        return {c.name for c in self.candidates}
 
-def setup(project: Project, codes) -> Setup:
-    """Check a release-check request before anything runs; raise :class:`ReleaseCheckError` listing every problem."""
+
+def setup(project: Project, codes, *, besides: Optional[str] = None, github=None) -> Setup:
+    """Check a release-check request before anything runs; raise :class:`ReleaseCheckError` listing every problem.
+
+    It is compared with the newest published run other than the one attached
+    to the release ``besides``. With nothing published, everything is new and
+    the reference codes, if the check has any, are named among ``codes``.
+    """
     check = project.release_check
     if check is None:
         raise ReleaseCheckError(f"{type(project).__name__} has no release check: set its release_check")
-    runs = published_runs(_root(project))
-    if not runs:
-        raise ReleaseCheckError("nothing is published yet, so there is nothing to check against: "
-                                "publish a run first (vv publish)")
-    against = _load_run(_root(project), runs[0])
+    against = newest(project, besides=besides, github=github)
     problems: list[str] = []
     candidates: list[Code] = []
+    named: dict[str, str] = {}
     if codes is None or isinstance(codes, str) or not list(codes):
         problems.append("name the codes to check as a list, each with an exact version or commit")
     else:
@@ -83,24 +96,31 @@ def setup(project: Project, codes) -> Setup:
                 problems.append(str(e))
                 continue
             if code.name in check.references:
-                problems.append(f"{code.spec}: {code.name} is what the check grades against, so it "
-                                "comes from the published run; name the codes to check")
+                if against is not None:
+                    problems.append(f"{code.spec}: {code.name} is what the check grades against, so it "
+                                    f"comes from the published run {against.tag}; name the codes to check")
+                else:
+                    named.setdefault(code.name, code.spec)
             elif any(c.spec == code.spec for c in candidates):
                 problems.append(f"code {code.spec} is named twice")
             else:
                 candidates.append(code)
     published: dict[str, str] = {}
-    for spec in against.codes:
+    for spec in against.codes if against is not None else ():
         try:
             published.setdefault(project.parse_code(spec).name, spec)
         except ValueError as e:
             problems.append(f"the published run {against.tag} names {spec}, which this project cannot read: {e}")
     references = []
     for name in check.references:
-        if name in published:
-            references.append(published[name])
-        else:
+        if name in published or name in named:
+            references.append(published.get(name) or named[name])
+        elif against is not None:
             problems.append(f"the published run {against.tag} has no {name} results to grade against")
+        else:
+            problems.append(f"nothing is published yet, so name the {name} version to grade against too")
+    if not candidates and not problems:
+        problems.append("name at least one code to check")
     if problems:
         raise ReleaseCheckError("cannot run this release check:\n" + "\n".join(f"  - {p}" for p in problems))
     return Setup(check, against, references, candidates, set(published))
@@ -148,12 +168,13 @@ class Report:
 
     def format(self) -> str:
         s = self.setup
+        against = ("nothing published yet: every grade is new" if s.against is None else
+                   f"against {s.against.tag} (published {s.against.date})")
         lines = [f"release check of {', '.join(c.spec for c in s.candidates)}",
-                 f"against {s.against.tag} (published {s.against.date}), graded with its "
-                 f"{', '.join(s.references)} records",
+                 against + (f", graded with its {', '.join(s.references)} records" if s.references else ""),
                  f"set: {'every model' if s.check.models == ALL else ', '.join(self.models)} "
                  f"on {', '.join(self.libraries)}" + _environment_note(s.check.environment)]
-        for code in self.unpublished:
+        for code in self.unpublished if s.against is not None else ():
             lines.append(f"the published run has no {code.name} results, so every grade of {code.spec} is new")
         label_width = max((len(f.key[2]) for f in self.findings), default=0)
         item_width = max((len(f.key[3]) for f in self.findings), default=0)
@@ -237,19 +258,20 @@ def report(project: Project, codes, failed: Optional[Mapping[tuple[str, str, str
 
 def _report(project: Project, s: Setup, failed: Optional[Mapping[tuple[str, str, str], Path]]) -> Report:
     failed = dict(failed or {})
+    against = s.against or Run([], [], [], [])
     current = collect(project, models=ALL if s.check.models == ALL else list(s.check.models),
                       libraries=list(s.check.libraries), codes=s.codes)
     names = {c.name for c in s.candidates}
     code_names = names | set(s.check.references) | s.published_names
     # What the candidate is graded against: the reference codes' records and
     # the project's fixed records (a measurement), which come from no code.
-    fixed = {e.code for e in current.entries + s.against.entries if e.code not in code_names}
+    fixed = {e.code for e in current.entries + against.entries if e.code not in code_names}
     pinned = set(s.check.references) | fixed
 
     def in_set(e) -> bool:
         return e.model in current.models and e.library in current.libraries
 
-    published_refs = {e.key: e for e in s.against.entries if in_set(e) and e.code in pinned}
+    published_refs = {e.key: e for e in against.entries if in_set(e) and e.code in pinned}
     candidate = [e for e in current.entries if e.code in names]
     # The candidate is graded against the published run's references wherever
     # it has one, so that only the candidate can move a grade.
@@ -257,9 +279,9 @@ def _report(project: Project, s: Setup, failed: Optional[Mapping[tuple[str, str,
         candidate + list(published_refs.values())
         + [e for e in current.entries if e.code in pinned and e.key not in published_refs],
         key=lambda e: e.key))
-    graded_then = Run(s.against.codes, current.models, current.libraries,
-                      [e for e in s.against.entries if in_set(e) and e.code in names | pinned],
-                      s.against.tag, s.against.date)
+    graded_then = Run(against.codes, current.models, current.libraries,
+                      [e for e in against.entries if in_set(e) and e.code in names | pinned],
+                      against.tag, against.date)
     old, new = project.grades(graded_then), project.grades(graded_now)
 
     bands = list(s.check.bands)
@@ -281,7 +303,7 @@ def _report(project: Project, s: Setup, failed: Optional[Mapping[tuple[str, str,
                   if o.distances[r] - n.distances[r] > tolerance}
         return away, toward
 
-    code_of = {(e.model, e.library, e.label): e.code for e in s.against.entries + candidate}
+    code_of = {(e.model, e.library, e.label): e.code for e in against.entries + candidate}
     has_record = {e.key for e in candidate}
     findings = []
     for key in sorted(old.keys() | new.keys()):
@@ -303,7 +325,7 @@ def _report(project: Project, s: Setup, failed: Optional[Mapping[tuple[str, str,
                 findings.append(Finding(key, "fails", o, note="no record: its job failed", log=log))
             else:
                 findings.append(Finding(key, "missing", o, note="no record"))
-    unpublished = [c for c in s.candidates if not any(e.code == c.name for e in s.against.entries)]
+    unpublished = [c for c in s.candidates if not any(e.code == c.name for e in against.entries)]
     return Report(s, current.models, current.libraries, findings, unpublished)
 
 

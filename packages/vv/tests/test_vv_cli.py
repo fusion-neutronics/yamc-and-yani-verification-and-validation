@@ -82,6 +82,8 @@ def test_a_malformed_project_reference_is_rejected(tmp_path):
         cli.load_project(tmp_path / "vv.toml")
 
 
-def test_release_with_nothing_published_does_nothing(repo, capsys):
-    assert cli.main(["release"]) == 0
-    assert capsys.readouterr().out == ""
+def test_publish_takes_a_tag_and_the_codes_and_says_why_it_cannot(repo, capsys):
+    assert cli.main(["publish", "v1.0", "code-a==1.0"]) == 2
+    assert "has no repository" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        cli.main(["publish", "v1.0"])

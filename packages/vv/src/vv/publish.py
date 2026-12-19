@@ -1,24 +1,24 @@
-"""Published runs: compare the stored records with what the site shows, publish them, archive them.
+"""Published runs: the records of a release, attached to it as one archive.
 
 A *run* is the record each item has for a set of codes on a set of models and
 libraries: what :meth:`vv.Project.records` picks from the stored records, with
-no simulation, nuclear data or environment needed. The records stay in git.
+no simulation, nuclear data or environment needed.
 
-Two files in the repository say what has been published:
+A published run is the release check's run of a release (see
+:mod:`vv.release_check`), attached to that release of the code's repository
+(:attr:`vv.Project.repository`) as one asset, :attr:`vv.Project.asset`: a
+``.tar.gz`` of ``manifest.json`` (the codes, models, libraries and every
+record's key, build and git blob id) and each record at
+``records/<blob>.json``. Records are never committed: the releases are their
+only durable home, and a release is not finished until its run is attached.
 
-* ``runs/<tag>.json``, the manifest of one run: its codes, models and
-  libraries, and every record in it, each with its path and git blob id, so
-  the exact bytes can be read back from git even after a record is replaced;
-* ``published.json``, the small file naming the runs, newest first. The site
-  shows the first two.
-
-:func:`compare` shows what changed between the records the codes have now and
-the newest published run. :func:`publish` refuses dirty records, writes the
-manifest and the new ``published.json`` onto a branch from the default branch
-(the working tree and the current branch are not touched) and opens a pull
-request. When it merges, :func:`release` (run by CI) tags the merge commit and
-attaches the run's records as one archive to a GitHub release: a frozen
-snapshot that also lets old runs be pruned from git later.
+:func:`publish` attaches the records the codes have now to a release, and can
+be run again: records already attached and not made again here are kept, so a
+run can be built up over several sessions and machines. :func:`published`
+lists the releases that have a run, newest first, and :func:`load` downloads
+one into a cache (``$XDG_CACHE_HOME/vv/published``). :func:`compare` shows
+what changed between the records the codes have now and the newest published
+run. GitHub is reached with the ``gh`` command line, logged in.
 """
 from __future__ import annotations
 
@@ -28,47 +28,29 @@ import hashlib
 import io
 import json
 import os
-import re
+import shutil
 import subprocess
 import tarfile
-import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
 
 from .records import decode, read_record
-from .runner import Project, select
+from .runner import ALL, Project, select
 
-SCHEMA = 1
-PUBLISHED = "published.json"
-RUNS = "runs"
-SHOWN = 2
-"""How many of the newest runs the site shows: the latest and the one before it."""
+SCHEMA = 2
+MANIFEST = "manifest.json"
 
 
 class PublishError(RuntimeError):
-    """The records cannot be published; the message says why."""
+    """The records cannot be published or read back; the message says why."""
 
 
 def blob_id(data: bytes) -> str:
-    """The id git gives ``data`` as a blob, so a record's exact bytes can be found in git."""
+    """The id git gives ``data`` as a blob: a published record's name, from its exact bytes."""
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
-
-
-def _git(root: Path, *args: str, input: Optional[bytes] = None, env: Optional[dict] = None) -> str:
-    out = subprocess.run(["git", "-C", str(root), *args], input=input, capture_output=True,
-                         env={**os.environ, **(env or {})})
-    if out.returncode != 0:
-        raise PublishError(f"git {' '.join(args)} failed:\n{out.stderr.decode().strip()}")
-    return out.stdout.decode()
-
-
-def _root(project: Project) -> Path:
-    if project.root is None:
-        raise PublishError(f"{type(project).__name__} has no root: set Project.root to the repository folder")
-    return Path(project.root).resolve()
 
 
 @dataclass(frozen=True)
@@ -83,7 +65,7 @@ class Entry:
     build_id: str
     commit: Optional[str]
     dirty: Optional[bool]
-    path: str      # relative to the repository, with / separators
+    path: str      # where its bytes are on this machine; records/<blob>.json in a published run's archive
     blob: str
 
     @property
@@ -108,20 +90,31 @@ class Run:
     """The codes' names, which say which published records are in scope (from the entries if unset)."""
 
     def manifest(self) -> dict:
+        """The run as its archive holds it, each record at ``records/<blob>.json``."""
         return {"schema": SCHEMA, "tag": self.tag, "date": self.date, "codes": self.codes,
                 "models": self.models, "libraries": self.libraries,
-                "records": [e.to_json() for e in self.entries]}
+                "records": [{**e.to_json(), "path": f"records/{e.blob}.json"} for e in self.entries]}
 
     @classmethod
-    def from_manifest(cls, data: dict) -> "Run":
+    def from_manifest(cls, data: dict, folder: Path) -> "Run":
+        """The run an archive unpacked in ``folder`` holds."""
+        if data.get("schema") != SCHEMA:
+            raise PublishError(f"a published run of schema {data.get('schema')}, not {SCHEMA}: update vv")
         return cls(data["codes"], data["models"], data["libraries"],
-                   [Entry(**e) for e in data["records"]], data.get("tag"), data.get("date"))
+                   [Entry(**{**e, "path": str(folder / e["path"])}) for e in data["records"]],
+                   data.get("tag"), data.get("date"))
 
-    def summary(self) -> dict:
-        """The run's line in ``published.json``."""
-        return {"tag": self.tag, "date": self.date, "codes": self.codes, "models": self.models,
-                "libraries": self.libraries, "records": len(self.entries),
-                "manifest": f"{RUNS}/{self.tag}.json"}
+
+def record_bytes(entry: Entry) -> bytes:
+    """The exact bytes of a record, checked against its blob id."""
+    path = Path(entry.path)
+    try:
+        data = path.read_bytes()
+    except OSError as e:
+        raise PublishError(f"the record of {entry.key} is not at {path}: {e}") from e
+    if blob_id(data) != entry.blob:
+        raise PublishError(f"{path} has changed since it was collected: collect the run again")
+    return data
 
 
 def collect(project: Project, *, models, libraries, codes) -> Run:
@@ -132,21 +125,18 @@ def collect(project: Project, *, models, libraries, codes) -> Run:
     :func:`vv.plan`, but nothing is installed or run and no nuclear data is
     needed.
     """
-    root = _root(project)
     sel = select(project, models=models, libraries=libraries, codes=codes, records_only=True)
     entries = []
     names = [c.name for c in sel.codes]
 
     def entry(model, library, code_name, path):
         path = Path(path).resolve()
-        data = path.read_bytes()
         record = read_record(path)
         if record is None:
             raise PublishError(f"{path} is not a readable record")
         ci = record.get("code_identity", {})
         return Entry(model, library, code_name or record["code"], record["code"], record["item"],
-                     ci["build_id"], ci.get("commit"), ci.get("dirty"),
-                     path.relative_to(root).as_posix(), blob_id(data))
+                     ci["build_id"], ci.get("commit"), ci.get("dirty"), str(path), blob_id(path.read_bytes()))
 
     for model, library in sel.pairs:
         running = [code for code in sel.codes if project.runs(model, library, code)]
@@ -163,34 +153,116 @@ def collect(project: Project, *, models, libraries, codes) -> Run:
     return Run([c.spec for c in sel.codes], sel.models, sel.libraries, entries, code_names=names)
 
 
-def _published(text: Optional[str]) -> list[dict]:
-    return json.loads(text)["runs"] if text else []
+# --- GitHub ------------------------------------------------------------------
 
 
-def published_runs(root: Path | str) -> list[dict]:
-    """The runs ``published.json`` names in the working tree, newest first."""
-    path = Path(root) / PUBLISHED
-    return _published(path.read_text() if path.exists() else None)
+class GitHub:
+    """A repository's releases, through ``gh api``."""
+
+    def __init__(self, repository: str):
+        self.repository = repository
+
+    def _api(self, *args: str, input: Optional[bytes] = None) -> bytes:
+        out = subprocess.run(["gh", "api", *args], input=input, capture_output=True)
+        if out.returncode != 0:
+            raise PublishError(f"gh api {' '.join(args)} failed:\n{out.stderr.decode().strip()}")
+        return out.stdout
+
+    def releases(self) -> list[dict]:
+        """Every release, drafts included where the login can see them."""
+        out, page = [], 1
+        while True:
+            batch = json.loads(self._api(f"repos/{self.repository}/releases?per_page=100&page={page}"))
+            out += batch
+            if len(batch) < 100:
+                return out
+            page += 1
+
+    def commit(self, ref: str) -> str:
+        """The full id of the commit ``ref`` (a tag, say) names."""
+        return json.loads(self._api(f"repos/{self.repository}/commits/{ref}"))["sha"]
+
+    def download(self, asset: dict) -> bytes:
+        return self._api("-H", "Accept: application/octet-stream",
+                         f"repos/{self.repository}/releases/assets/{asset['id']}")
+
+    def upload(self, release: dict, name: str, data: bytes) -> dict:
+        """Attach ``data`` to ``release`` as ``name``, replacing an asset of that name."""
+        for asset in release.get("assets", []):
+            if asset["name"] == name:
+                self._api("-X", "DELETE", f"repos/{self.repository}/releases/assets/{asset['id']}")
+        return json.loads(self._api(
+            "-X", "POST", "-H", "Content-Type: application/gzip", "--input", "-",
+            f"https://uploads.github.com/repos/{self.repository}/releases/{release['id']}/assets?name={name}",
+            input=data))
 
 
-def _show(root: Path, ref: str, path: str) -> Optional[str]:
-    """``path`` at ``ref``, or ``None`` if it is not there."""
-    out = subprocess.run(["git", "-C", str(root), "show", f"{ref}:{path}"], capture_output=True)
-    return out.stdout.decode() if out.returncode == 0 else None
+def _github(project: Project) -> GitHub:
+    if not project.repository:
+        raise PublishError(f"{type(project).__name__} has no repository: set Project.repository to the "
+                           "GitHub repository its releases are made in, e.g. 'owner/name'")
+    return GitHub(project.repository)
 
 
-def record_bytes(root: Path, entry: Entry) -> bytes:
-    """The exact bytes of a published record: from the working tree if unchanged, else from git."""
-    path = root / entry.path
-    if path.exists():
-        data = path.read_bytes()
-        if blob_id(data) == entry.blob:
-            return data
-    out = subprocess.run(["git", "-C", str(root), "cat-file", "blob", entry.blob], capture_output=True)
-    if out.returncode != 0:
-        raise PublishError(f"the published record {entry.path} (blob {entry.blob}) is neither in the "
-                           "working tree nor in git; fetch the history or its run's release archive")
-    return out.stdout
+def cache_root() -> Path:
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "vv" / "published"
+
+
+def published(project: Project, github: Optional[GitHub] = None) -> list[dict]:
+    """The releases (not drafts) that have the project's run attached, newest first."""
+    github = github or _github(project)
+    out = [r for r in github.releases()
+           if not r.get("draft") and any(a["name"] == project.asset for a in r.get("assets", []))]
+    return sorted(out, key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
+
+
+def load(project: Project, release: dict, github: Optional[GitHub] = None) -> Run:
+    """The run attached to ``release``, downloaded once into :func:`cache_root`."""
+    github = github or _github(project)
+    asset = next(a for a in release["assets"] if a["name"] == project.asset)
+    folder = cache_root() / project.repository.replace("/", "__") / str(asset["id"])
+    if not (folder / MANIFEST).exists():
+        tmp = folder.with_name(folder.name + ".part")
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        with tarfile.open(fileobj=io.BytesIO(github.download(asset)), mode="r:gz") as tar:
+            for member in tar.getmembers():
+                name = member.name
+                if not member.isfile() or not (name == MANIFEST or (
+                        name.startswith("records/") and name.count("/") == 1 and name.endswith(".json"))):
+                    raise PublishError(f"{project.asset} of {release['tag_name']} holds {name!r}, "
+                                       "which a published run does not")
+                (tmp / name).parent.mkdir(exist_ok=True)
+                (tmp / name).write_bytes(tar.extractfile(member).read())
+        shutil.rmtree(folder, ignore_errors=True)
+        tmp.rename(folder)
+    return Run.from_manifest(json.loads((folder / MANIFEST).read_text()), folder)
+
+
+def newest(project: Project, *, besides: Optional[str] = None, github: Optional[GitHub] = None) -> Optional[Run]:
+    """The newest published run, other than the one attached to the release ``besides``; ``None`` if none."""
+    github = github or _github(project)
+    for release in published(project, github):
+        if release["tag_name"] != besides:
+            return load(project, release, github)
+    return None
+
+
+def archive(run: Run) -> bytes:
+    """``run`` as a published run's asset: the same bytes for the same run."""
+    files = {MANIFEST: json.dumps(run.manifest(), indent=1, sort_keys=True).encode()}
+    for e in run.entries:
+        files[f"records/{e.blob}.json"] = record_bytes(e)
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        for name in sorted(files):
+            info = tarfile.TarInfo(name)
+            info.size, info.mode = len(files[name]), 0o644
+            tar.addfile(info, io.BytesIO(files[name]))
+    out = io.BytesIO()
+    with gzip.GzipFile(fileobj=out, mode="wb", mtime=0) as gz:
+        gz.write(raw.getvalue())
+    return out.getvalue()
 
 
 # --- comparing ---------------------------------------------------------------
@@ -287,9 +359,8 @@ class Comparison:
         return "\n".join(lines + ["", f"{len(self.changes)} records: {counts}"])
 
 
-def compare_runs(root: Path, run: Run, against: Optional[Run]) -> Comparison:
+def compare_runs(run: Run, against: Optional[Run]) -> Comparison:
     """Compare ``run`` with the published run ``against`` over the models, libraries and codes of ``run``."""
-    root = Path(root)
     names = set(run.code_names if run.code_names is not None else (e.code for e in run.entries))
     old = {} if against is None else {e.key: e for e in against.entries
                                       if e.model in run.models and e.library in run.libraries and e.code in names}
@@ -304,199 +375,92 @@ def compare_runs(root: Path, run: Run, against: Optional[Run]) -> Comparison:
         elif n.blob == o.blob:
             changes.append(Change(key, "same", n, o))
         else:
-            before = decode(json.loads(record_bytes(root, o)).get("results", {}))
-            after = decode(json.loads((root / n.path).read_bytes()).get("results", {}))
+            before = decode(json.loads(record_bytes(o)).get("results", {}))
+            after = decode(json.loads(record_bytes(n)).get("results", {}))
             diff, where = results_difference(before, after)
             changes.append(Change(key, "changed" if diff > 0 else "rerun", n, o, diff, where))
     return Comparison(run, against, changes)
 
 
-def _load_run(root: Path, summary: dict, ref: Optional[str] = None) -> Run:
-    text = _show(root, ref, summary["manifest"]) if ref else (root / summary["manifest"]).read_text()
-    if text is None:
-        raise PublishError(f"{summary['manifest']} is not on {ref}")
-    return Run.from_manifest(json.loads(text))
-
-
-def shown_runs(root: Path | str) -> list[Run]:
-    """The runs the site shows: the newest :data:`SHOWN` in ``published.json``, newest first."""
-    root = Path(root).resolve()
-    return [_load_run(root, s) for s in published_runs(root)[:SHOWN]]
-
-
 def compare(project: Project, *, models, libraries, codes) -> Comparison:
     """What changed between the records the codes have now and the newest published run."""
-    root = _root(project)
-    run = collect(project, models=models, libraries=libraries, codes=codes)
-    runs = published_runs(root)
-    return compare_runs(root, run, _load_run(root, runs[0]) if runs else None)
+    return compare_runs(collect(project, models=models, libraries=libraries, codes=codes), newest(project))
 
 
 # --- publishing --------------------------------------------------------------
 
 
-def _default_branch(root: Path) -> str:
-    out = subprocess.run(["git", "-C", str(root), "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-                         capture_output=True, text=True)
-    return out.stdout.strip().split("/", 1)[1] if out.returncode == 0 else "main"
-
-
-def run_tag(codes, date: str, taken) -> str:
-    """``vv-<date>-<codes>``, e.g. ``vv-2026-11-27-openmc-0.16.1.dev0-yamc-cpu-0.24.0``, unique among ``taken``."""
-    names = [re.sub(r"[^A-Za-z0-9._-]", "-", c.replace("==", "-").replace("@", "-g")) for c in codes]
-    tag = f"vv-{date}-" + "-".join(names)
-    out, n = tag, 1
-    while out in taken:
-        n += 1
-        out = f"{tag}.{n}"
-    return out
-
-
-def open_pull_request(root: Path, base: str, branch: str, title: str, body: str) -> str:
-    """Open a pull request of ``branch`` into ``base`` with the GitHub CLI; return its URL."""
-    out = subprocess.run(["gh", "pr", "create", "--base", base, "--head", branch, "--title", title,
-                          "--body", body], cwd=root, capture_output=True, text=True)
-    if out.returncode != 0:
-        raise PublishError(f"the branch {branch} is pushed, but opening its pull request failed:\n"
-                           f"{out.stderr.strip()}")
-    return out.stdout.strip().splitlines()[-1]
-
-
-def _commit(root: Path, base_ref: str, records: list[str], files: dict[str, bytes], message: str) -> str:
-    """A commit on ``base_ref`` adding ``records`` from the working tree and ``files``; nothing checked out changes."""
-    with tempfile.TemporaryDirectory() as tmp:
-        env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
-        _git(root, "read-tree", base_ref, env=env)
-        shas = _git(root, "hash-object", "-w", "--stdin-paths",
-                    input="\n".join(records).encode() + b"\n").split() if records else []
-        index = [f"100644 {sha}\t{path}" for sha, path in zip(shas, records)]
-        for path, data in files.items():
-            index.append(f"100644 {_git(root, 'hash-object', '-w', '--stdin', input=data).strip()}\t{path}")
-        _git(root, "update-index", "--index-info", input=("\n".join(index) + "\n").encode(), env=env)
-        tree = _git(root, "write-tree", env=env).strip()
-    return _git(root, "commit-tree", tree, "-p", base_ref, "-m", message).strip()
-
-
 @dataclass
 class Published:
-    """A publishing pull request, and the records it holds that were not committed in the checkout."""
+    """What :func:`publish` attached."""
 
-    url: str
-    uncommitted: list[str]
+    tag: str
+    asset: str
+    run: Run
+    kept: int
+    """Records already attached and not made again here."""
+    missing: list[tuple[str, str, str, str]] = field(default_factory=list)
+    """Items of the release check's set the candidates have no record of."""
 
     def format(self) -> str:
-        if not self.uncommitted:
-            return self.url
-        return (f"{self.url}\n{len(self.uncommitted)} record(s) were not committed here and are on its branch: "
-                "remove them, or check out that branch, before pulling once it merges")
+        counts: dict[str, int] = {}
+        for e in self.run.entries:
+            counts[e.code] = counts.get(e.code, 0) + 1
+        lines = [f"attached {self.asset} to {self.tag}: {len(self.run.entries)} records "
+                 f"({', '.join(f'{n} {c}' for c, n in counts.items())})"
+                 + (f", {self.kept} of them kept from what was attached before" if self.kept else "")]
+        if self.missing:
+            lines.append(f"{len(self.missing)} items have no record yet, e.g. "
+                         + ", ".join(" ".join(k) for k in self.missing[:3])
+                         + ": run them (vv run --release-check) and publish again, from any machine")
+        return "\n".join(lines)
 
 
-def publish(project: Project, *, models, libraries, codes) -> Published:
-    """Open a pull request publishing the records the codes have now.
+def publish(project: Project, tag: str, codes) -> Published:
+    """Attach the release check's records of ``codes``, built from the commit ``tag`` names, to that release.
 
-    Refuses dirty records, and a run whose records are exactly the newest
-    published run's. The branch is made from the default branch on ``origin``
-    without touching the working tree, and holds the records (committed or
-    not), the run's manifest and the new ``published.json``.
+    ``codes`` are the candidates as :func:`vv.release_check.release_check` was
+    given them. Every candidate record must come from the tag's commit with no
+    uncommitted changes; the references are the ones the check grades against.
+    What the release already has attached is kept where nothing here replaces
+    it, so this can be run again as more records are made.
     """
-    root = _root(project)
-    run = collect(project, models=models, libraries=libraries, codes=codes)
-    if not run.entries:
-        raise PublishError("these codes have no records on these models and libraries: run them first")
-    dirty = [e for e in run.entries if e.dirty]
-    if dirty:
-        raise PublishError(f"{len(dirty)} record(s) come from builds with uncommitted changes; rerun them "
-                           "from a committed build:\n" + "\n".join(f"  - {e.path}" for e in dirty))
-    base = _default_branch(root)
-    _git(root, "fetch", "--quiet", "origin", base)
-    base_ref = f"origin/{base}"
-    runs = _published(_show(root, base_ref, PUBLISHED))
-    previous = _load_run(root, runs[0], base_ref) if runs else None
-    comparison = compare_runs(root, run, previous)
-    if previous is not None and all(c.status == "same" for c in comparison.changes) \
-            and {e.key for e in run.entries} == {e.key for e in previous.entries}:
-        raise PublishError(f"nothing to publish: these are exactly the records of {previous.tag}")
+    from .release_check import pinned_environment, setup
 
-    remote_tags = {line.rsplit("/", 1)[-1] for line in _git(root, "ls-remote", "--tags", "--refs", "origin").splitlines()}
-    now = datetime.datetime.now(datetime.timezone.utc)
-    run.date = now.isoformat(timespec="seconds")
-    run.tag = run_tag(run.codes, now.date().isoformat(), remote_tags | {r["tag"] for r in runs})
-    files = {
-        f"{RUNS}/{run.tag}.json": (json.dumps(run.manifest(), indent=1) + "\n").encode(),
-        PUBLISHED: (json.dumps({"schema": SCHEMA, "runs": [run.summary(), *runs]}, indent=2) + "\n").encode(),
-    }
-    title = f"Publish {run.tag}"
-    commit = _commit(root, base_ref, [e.path for e in run.entries], files, title)
-    branch = f"vv-publish/{run.tag}"
-    _git(root, "push", "--quiet", "origin", f"{commit}:refs/heads/{branch}")
-    url = open_pull_request(root, base, branch, title, _body(run, comparison))
-    tracked = set(_git(root, "ls-files", "--", *[e.path for e in run.entries]).splitlines())
-    changed = set(_git(root, "diff", "--name-only", "HEAD", "--", *[e.path for e in run.entries]).splitlines())
-    return Published(url, [e.path for e in run.entries if e.path not in tracked or e.path in changed])
-
-
-def _body(run: Run, comparison: Comparison) -> str:
-    unknown = sum(e.commit is None for e in run.entries)
-    lines = [f"Publishes {len(run.entries)} records as `{run.tag}`, run with {', '.join(f'`{c}`' for c in run.codes)} "
-             f"on {', '.join(run.libraries)}.", "",
-             "When this merges, CI tags the merge commit and attaches the run's records to a release of that tag.", ""]
-    if comparison.against is None:
-        lines.append("This is the first published run.")
-    else:
-        counts = ", ".join(f"{comparison.count(s)} {s}" for s in ("new", "missing", "changed", "rerun", "same"))
-        lines.append(f"Against `{comparison.against.tag}`: {counts}.")
-    if unknown:
-        lines += ["", f"{unknown} record(s) have no recorded commit (their build cannot be traced to a commit)."]
-    detail = comparison.format()
-    if len(detail) < 60000:
-        lines += ["", "<details><summary>Every change</summary>", "", "```text", detail, "```", "", "</details>"]
-    return "\n".join(lines)
+    github = _github(project)
+    release = next((r for r in github.releases() if r["tag_name"] == tag), None)
+    if release is None:
+        raise PublishError(f"{project.repository} has no release {tag}: make the release (a draft will do), "
+                           "then publish its records")
+    commit = github.commit(tag)
+    s = setup(project, codes, besides=tag, github=github)
+    models = ALL if s.check.models == ALL else list(s.check.models)
+    with pinned_environment(s.check.environment):
+        run = collect(project, models=models, libraries=list(s.check.libraries), codes=s.codes)
+        sel = select(project, models=models, libraries=list(s.check.libraries), codes=s.codes, records_only=True)
+        expected = {(model, library, row.label, item)
+                    for model, library in sel.pairs for code in sel.codes if code.name in s.names
+                    and project.runs(model, library, code)
+                    for row in project.rows(model, library, code, sel.codes) for item in row.items}
+    wrong = [e for e in run.entries if e.code in s.names and (e.commit != commit or e.dirty)]
+    if wrong:
+        raise PublishError(f"{len(wrong)} records of {', '.join(sorted(s.names))} are not from {tag} "
+                           f"({commit[:12]}) with no uncommitted changes, e.g. " + ", ".join(
+                               f"{e.path} ({e.build_id})" for e in wrong[:3]))
+    entries = {e.key: e for e in run.entries}
+    kept = 0
+    if any(a["name"] == project.asset for a in release.get("assets", [])):
+        before = load(project, release, github)
+        for e in before.entries:
+            if e.key not in entries and e.model in run.models and e.library in run.libraries:
+                entries[e.key] = e
+                kept += 1
+        run.codes = list(dict.fromkeys(before.codes + run.codes))
+    run = Run(run.codes, run.models, run.libraries, sorted(entries.values(), key=lambda e: e.key), tag,
+              datetime.date.today().isoformat())
+    github.upload(release, project.asset, archive(run))
+    return Published(tag, project.asset, run, kept, sorted(expected - entries.keys()))
 
 
-# --- archiving and releasing ---------------------------------------------------
-
-
-def archive(root: Path | str, tag: str, out_dir: Path | str = ".") -> Path:
-    """Write ``<tag>.tar.gz``, the run's manifest and the exact bytes of its records; return its path."""
-    root = Path(root).resolve()
-    manifest_path = f"{RUNS}/{tag}.json"
-    manifest = (root / manifest_path).read_bytes()
-    run = Run.from_manifest(json.loads(manifest))
-    out = Path(out_dir) / f"{tag}.tar.gz"
-    with open(out, "wb") as f, gzip.GzipFile(filename="", mode="wb", fileobj=f, mtime=0) as gz, \
-            tarfile.open(fileobj=gz, mode="w") as tar:
-        for name, data in [(manifest_path, manifest)] + [(e.path, record_bytes(root, e)) for e in run.entries]:
-            info = tarfile.TarInfo(f"{tag}/{name}")
-            info.size, info.mode = len(data), 0o644
-            tar.addfile(info, io.BytesIO(data))
-    return out
-
-
-def release(root: Path | str) -> list[str]:
-    """Make a GitHub release, with its archive, for every published run that has none; return their tags.
-
-    Run in CI on the default branch after a publishing pull request merges:
-    each new release tags the commit checked out.
-    """
-    root = Path(root).resolve()
-    made = []
-    for summary in published_runs(root):
-        tag = summary["tag"]
-        if subprocess.run(["gh", "release", "view", tag], cwd=root, capture_output=True).returncode == 0:
-            continue
-        with tempfile.TemporaryDirectory() as tmp:
-            path = archive(root, tag, tmp)
-            notes = (f"{summary['records']} records run with {', '.join(summary['codes'])} on "
-                     f"{', '.join(summary['libraries'])}. The manifest is `{summary['manifest']}`.")
-            sha = _git(root, "rev-parse", "HEAD").strip()
-            out = subprocess.run(["gh", "release", "create", tag, str(path), "--target", sha,
-                                  "--title", tag, "--notes", notes], cwd=root, capture_output=True, text=True)
-            if out.returncode != 0:
-                raise PublishError(f"creating the release {tag} failed:\n{out.stderr.strip()}")
-        made.append(tag)
-    return made
-
-
-__all__ = ["Change", "Comparison", "Entry", "PublishError", "Published", "Run", "SHOWN", "archive", "blob_id",
-           "collect", "compare", "compare_runs", "open_pull_request", "publish", "published_runs",
-           "record_bytes", "release", "results_difference", "run_tag", "shown_runs"]
+__all__ = ["Change", "Comparison", "Entry", "GitHub", "PublishError", "Published", "Run", "archive", "blob_id",
+           "collect", "compare", "compare_runs", "load", "newest", "publish", "published", "record_bytes"]

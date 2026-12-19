@@ -1,15 +1,14 @@
 """The pre-release check: a fixed set run with a candidate build, graded against the published run.
 
-A stand-in project keeps its records in a throwaway git repository whose
-``origin`` is a bare repository beside it, as in the publishing tests. ``ref``
-is the reference code and ``code-a`` the code under test; a result is graded
-by how far its value is from the reference's.
+A stand-in project keeps its records in a temporary folder and publishes to
+releases kept in memory, as in the publishing tests. ``ref`` is the reference
+code and ``code-a`` the code under test; a result is graded by how far its
+value is from the reference's.
 """
 import io
 import json
 import math
 import os
-import subprocess
 import sys
 
 import numpy as np
@@ -20,10 +19,6 @@ from vv.cli import main
 from vv.records import decode, find_record, save_record
 
 BANDS = ("Excellent", "Good", "Fair", "Poor")
-
-
-def git(root, *args):
-    return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout
 
 
 def band(difference):
@@ -50,6 +45,7 @@ class CheckProject(vv.Project):
     """``sphere`` and ``slab`` on ``lib-a``; ``ref==V`` is the reference and ``code-a==V`` the code under test."""
 
     name = "check"
+    repository = "owner/codes"
     release_check = vv.ReleaseCheck(models=vv.ALL, libraries=["lib-a"], references=["ref"], bands=BANDS)
 
     def __init__(self, root, values=None, fail=()):
@@ -94,7 +90,7 @@ class CheckProject(vv.Project):
     def grades(self, run):
         values = {}
         for e in run.entries:
-            data = json.loads(publish.record_bytes(self.root, e))
+            data = json.loads(publish.record_bytes(e))
             values[e.key] = decode(data["results"])["flux"][1]
         out = {}
         for (model, library, label, item), value in values.items():
@@ -112,29 +108,16 @@ def save(root, model, code, item, version, value):
 
 
 @pytest.fixture
-def repo(tmp_path, monkeypatch):
-    """A repository whose published run has ref 1.0 and code-a 1.0 on both models."""
-    for k in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{k}_NAME", "tester")
-        monkeypatch.setenv(f"GIT_{k}_EMAIL", "tester@example.com")
-    remote, root = tmp_path / "remote.git", tmp_path / "repo"
-    subprocess.run(["git", "init", "--quiet", "--bare", "-b", "main", str(remote)], check=True)
-    subprocess.run(["git", "clone", "--quiet", str(remote), str(root)], check=True, capture_output=True)
-    git(root, "checkout", "--quiet", "-b", "main")
+def repo(tmp_path, hub):
+    """Records whose published run, attached to release v1.0, has ref 1.0 and code-a 1.0 on both models."""
+    root = tmp_path / "repo"
     for item, ref, value in (("Fe56", 10.0, 10.05), ("H1", 10.0, 10.3), ("Li6", 10.0, 13.0), ("Li7", 10.0, 10.0)):
         save(root, "sphere", "ref", item, "1.0", ref)
         save(root, "sphere", "code-a", item, "1.0", value)
     save(root, "slab", "ref", "W", "1.0", 10.0)
     save(root, "slab", "code-a", "W", "1.0", 10.0)
-    git(root, "add", ".")
-    git(root, "commit", "--quiet", "-m", "records")
-    git(root, "push", "--quiet", "-u", "origin", "main")
-    git(root, "remote", "set-head", "origin", "main")
-    opened = []
-    monkeypatch.setattr(publish, "open_pull_request", lambda *a: opened.append(a[2]) or "https://example.com/pull/1")
-    publish.publish(CheckProject(root), models=vv.ALL, libraries=["lib-a"], codes=["ref==1.0", "code-a==1.0"])
-    git(root, "fetch", "--quiet", "origin")
-    git(root, "merge", "--quiet", "--ff-only", f"origin/{opened[0]}")
+    hub.add("v1.0", commit="abc123")
+    publish.publish(CheckProject(root), "v1.0", ["ref==1.0", "code-a==1.0"])
     return root
 
 
@@ -224,9 +207,14 @@ def test_a_bad_request_is_refused_before_anything_runs(repo, codes, problem):
         release_check.setup(CheckProject(repo), codes)
 
 
-def test_nothing_to_check_against_until_a_run_is_published(tmp_path):
-    with pytest.raises(release_check.ReleaseCheckError, match="nothing is published yet"):
+def test_before_anything_is_published_the_references_are_named_and_every_grade_is_new(tmp_path, hub):
+    with pytest.raises(release_check.ReleaseCheckError, match="nothing is published yet, so name the ref"):
         release_check.setup(CheckProject(tmp_path), ["code-a==1.1"])
+    save(tmp_path, "sphere", "ref", "Fe56", "1.0", 10.0)
+    save(tmp_path, "sphere", "code-a", "Fe56", "1.1", 10.0)
+    report = release_check.report(CheckProject(tmp_path), ["ref==1.0", "code-a==1.1"])
+    assert report.setup.references == ["ref==1.0"] and [f.status for f in report.findings] == ["new"]
+    assert "nothing published yet: every grade is new, graded with its ref==1.0 records" in report.format()
 
 
 def test_a_project_without_a_release_check_says_so(repo):
@@ -284,7 +272,7 @@ class MeasuredProject(CheckProject):
     def grades(self, run):
         values = {}
         for e in run.entries:
-            values[e.key] = decode(json.loads(publish.record_bytes(self.root, e))["results"])["flux"][1]
+            values[e.key] = decode(json.loads(publish.record_bytes(e))["results"])["flux"][1]
         out = {}
         for (model, library, label, item), value in values.items():
             if label != "code-a":
@@ -301,27 +289,14 @@ def save_fixed(root, ref, item, value):
 
 
 @pytest.fixture
-def measured(tmp_path, monkeypatch):
-    for k in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{k}_NAME", "tester")
-        monkeypatch.setenv(f"GIT_{k}_EMAIL", "tester@example.com")
-    remote, root = tmp_path / "remote.git", tmp_path / "repo"
-    subprocess.run(["git", "init", "--quiet", "--bare", "-b", "main", str(remote)], check=True)
-    subprocess.run(["git", "clone", "--quiet", str(remote), str(root)], check=True, capture_output=True)
-    git(root, "checkout", "--quiet", "-b", "main")
+def measured(tmp_path, hub):
+    root = tmp_path / "repo"
     for item, measurement, other, value in (("A", 1.0, 1.02, 1.05), ("B", 1.0, 1.1, 1.0), ("C", 1.0, 0.95, 0.9)):
         save_fixed(root, "measurement", item, measurement)
         save_fixed(root, "other", item, other)
         save(root, "foil", "code-a", item, "1.0", value)
-    git(root, "add", ".")
-    git(root, "commit", "--quiet", "-m", "records")
-    git(root, "push", "--quiet", "-u", "origin", "main")
-    git(root, "remote", "set-head", "origin", "main")
-    opened = []
-    monkeypatch.setattr(publish, "open_pull_request", lambda *a: opened.append(a[2]) or "https://example.com/pull/1")
-    publish.publish(MeasuredProject(root), models=vv.ALL, libraries=["lib-a"], codes=["code-a==1.0"])
-    git(root, "fetch", "--quiet", "origin")
-    git(root, "merge", "--quiet", "--ff-only", f"origin/{opened[0]}")
+    hub.add("v1.0", commit="abc123")
+    publish.publish(MeasuredProject(root), "v1.0", ["code-a==1.0"])
     return root
 
 

@@ -57,7 +57,7 @@ from pathlib import Path
 from typing import Callable, Optional, Sequence
 
 from . import records, spec
-from .runner import Code, Command, Job, Project, Row
+from .runner import Code, Command, Grade, Job, Project, Row
 
 ITEMS_ENV = "VV_ITEMS"
 DATA_ENV = "VV_NUCLEAR_DATA"
@@ -216,6 +216,9 @@ class SpecProject(Project):
     """Folders to put on the job's import path for :attr:`runner`."""
     case_models: bool = False
     """Whether the project runs the case models (an inventory code) instead of every other model (a transport code)."""
+    graded_against: Sequence[str] = ()
+    """What results are graded against (:meth:`grades`), the band coming from the first a result has: the
+    names of fixed records (``fispact-ii``) and of the release check's reference codes."""
 
     def __init__(self, benchmarks: Path | str, records_root: Path | str):
         self.benchmarks = Path(benchmarks)
@@ -286,6 +289,59 @@ class SpecProject(Project):
                 found = self.find(model, library, label, item, variant, code)
                 if found is not None:
                     out.append(found[0])
+        return out
+
+    def checkout_records(self, model: str, library: str, name: str) -> list[Path]:
+        """The records ``name`` (a reference code, ``openmc``) has in the benchmarks checkout for ``model`` on ``library``.
+
+        For each variant and item, the newest that solved the same problem, so
+        the references come pinned with the checkout's tag.
+        """
+        folder, s = self.specs[model]
+        out = []
+        for v in s.variant_list():
+            for item in self.items(model, library):
+                problem = s.problem(library, None if s.fixed else item, **v)
+                found = records.find_record(self.benchmarks / folder, library, spec.Spec.code_name(name, v), item,
+                                            settings=settings(problem))
+                if found is not None:
+                    out.append(found[0])
+        return out
+
+    def grades(self, run) -> dict[tuple[str, str, str, str], Grade]:
+        """Each result of ``run`` graded (:func:`vv.grading.grade`) against each reference beside it.
+
+        A reference is a record of the same item, model and library filed under
+        a name in :attr:`graded_against`, with the result's variant
+        (``openmc-led`` for ``yamc-cpu-led``) or none. The band is the first
+        reference's, and :attr:`~vv.Grade.distances` hold every one, so the
+        release check sees a result move away from any of them.
+        """
+        from . import grading
+        from .publish import record_bytes
+
+        names = list(self.graded_against)
+        names += [n for n in (self.release_check.references if self.release_check else ()) if n not in names]
+        by_key = {e.key: e for e in run.entries}
+        results = lambda e: records.decode(json.loads(record_bytes(e)).get("results") or {})  # noqa: E731
+        out = {}
+        for e in run.entries:
+            if e.code in names or e.model not in self.specs:
+                continue
+            s = self.specs[e.model][1]
+            variant = next((v for v in s.variant_list() if spec.Spec.code_name(e.code, v) == e.label), None)
+            if variant is None:
+                continue
+            refs = [(n, by_key[k]) for n in names if (k := next(
+                (k for label in (spec.Spec.code_name(n, variant), n)
+                 if (k := (e.model, e.library, label, e.item)) in by_key), None)) is not None]
+            if not refs:
+                continue
+            mine = results(e)
+            graded = [(n, grading.grade(s, results(r), mine, against=n)) for n, r in refs]
+            first = graded[0][1]
+            note = first.note if len(graded) == 1 else "; ".join(f"{n}: {g.note}" for n, g in graded)
+            out[e.key] = Grade(first.band, note, {n: g.distances[n] for n, g in graded})
         return out
 
     def command(self, job: Job, codes: Sequence[Code], python: Path) -> Command:
