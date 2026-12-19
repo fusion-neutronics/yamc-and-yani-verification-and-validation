@@ -23,7 +23,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install the vv package
-        run: pip install "./packages/vv[test]"
+        run: pip install "./packages/vv[test]" markdown
 
       # The vv package's own tests, and the check that every stored record is
       # readable and filed where its own fields say.
