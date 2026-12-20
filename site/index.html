@@ -272,6 +272,14 @@
           status.remove();
           var loaded = {};
           labels.forEach(function (label, i) { loaded[label] = { results: vv.decodeNp(records[i].results || {}) }; });
+          var run = records[labels.indexOf(r.label)].run;
+          if (run.elapsed_seconds != null) {  /* what solving it took, where the record says */
+            var mib = run.peak_memory_bytes / 1048576, cpu = run.machine && run.machine.cpu;
+            box.appendChild(el("p", "note", "Solved in " + vv.fmtDuration(run.elapsed_seconds)
+              + (run.peak_memory_bytes != null ? ", peak memory " + (mib >= 1024 ? vv.fmtNum(mib / 1024, 3) + " GiB"
+                                                                                 : vv.fmtNum(mib, 3) + " MiB") : "")
+              + (cpu ? ", on " + cpu + " with " + run.machine.threads + " threads" : "")));
+          }
           var grid = el("div", "detail-grid");
           box.appendChild(grid);
           var show = m.kind === "case" ? caseDetail : m.kind === "depletion" ? depletionDetail : transportDetail;

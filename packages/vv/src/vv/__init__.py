@@ -2,6 +2,8 @@
 
 * :mod:`vv.records`: the result record format, one self-describing JSON file
   per result and build.
+* :mod:`vv.usage`: the wall time and peak memory of solving a problem, and the
+  machine, which each record's ``run`` holds.
 * :mod:`vv.runner`: checking a request, planning it and running it, each code in
   its own environment, through a :class:`Project` the repository supplies.
 * :mod:`vv.progress` and :mod:`vv.dashboard`: the progress events a run emits

@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import vv
-from vv import records, specproject
+from vv import records, specproject, usage
 from vv.publish import Entry, Run, blob_id
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -137,6 +137,9 @@ def test_run_files_records_and_a_second_run_reuses_them(project, tmp_path, monke
                                        "fake", "blanket")
     assert list(record["results"]["tallies"]) == ["blanket"] and path.name == "1.0+gabc.json"
     assert record["code_identity"]["version"] == "1.0" and record["run"]["elapsed_seconds"] is not None
+    assert record["run"]["machine"] == usage.machine()
+    assert (record["run"]["peak_memory_bytes"] or 0) > 0 if usage.can_take_peak() else \
+        record["run"]["peak_memory_bytes"] is None
     after = vv.plan(project, **kw)
     assert all(r.done == len(r.items) for j in after.jobs for r in j.rows)
     assert len(project.records("secondary-photon/sphere", "endf-b8.1", project.parse_code("fake==1.0"))) == 4
