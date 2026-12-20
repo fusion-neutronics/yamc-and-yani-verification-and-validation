@@ -15,16 +15,17 @@ item, a library with no evaluation the problem needs, leaves it without a
 record: a gap in the library is not a result. An item whose record from this build
 already holds the same problem is not run again, so a stopped job continues
 where it left off. A fixed model runs once and files the tallies of each cell
-as that cell's record. Progress goes to :mod:`vv.progress`.
+as that cell's record. Each record's ``run`` holds the wall time and peak
+memory of solving its problem (:mod:`vv.usage`), shared out among a fixed
+model's cells. Progress goes to :mod:`vv.progress`.
 """
 
 from __future__ import annotations
 
 import argparse
 import importlib
-import time
 
-from . import progress, quantities, records, spec
+from . import progress, quantities, records, spec, usage
 from .specproject import settings
 
 
@@ -65,21 +66,22 @@ def main(argv=None) -> int:
                 continue
             for i in todo:
                 progress.report_item_start(label, i)
-            start = time.perf_counter()
             try:
-                results = runner.simulate(problem, args.code)
+                with usage.Usage() as used:
+                    results = runner.simulate(problem, args.code)
+                    if problem.measure:
+                        results = {**results, "values": quantities.derive(problem, results)}
             except NoData as gap:
                 for i in todo:
                     progress.report_item(label, i, status="no-data")
                 print(f"{label} {item}: {gap}", flush=True)
                 continue
-            if problem.measure:
-                results = {**results, "values": quantities.derive(problem, results)}
-            elapsed = (time.perf_counter() - start) / len(todo)
+            elapsed = used.seconds / len(todo)
             for i in todo:
                 records.save_record(args.records, args.library, label, i, cell_results(s, results, i) if s.fixed
                                     else results, identity=identity, settings=problem.settings(),
-                                    elapsed_seconds=elapsed)
+                                    elapsed_seconds=elapsed, peak_memory_bytes=used.peak_memory_bytes,
+                                    machine=usage.machine())
                 progress.report_item(label, i, status="computed", seconds=elapsed)
     return 0
 

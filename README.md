@@ -115,6 +115,10 @@ same problems:
   runs once and files each cell's tallies as that cell's record. A runner that
   finds the library has no evaluation a problem needs raises `vv.job.NoData`,
   and the item is left without a record: a gap in the library is not a result.
+- **Speed and memory**: each record's `run` holds how long its problem took,
+  the peak memory of the process while it solved it (on Linux, which can reset
+  that mark between problems; `vv.usage`), and the CPU and threads it had. The
+  site shows them when a result is opened.
 - **A code** runs in the current environment when that has the version asked
   for, and otherwise in a cached environment built for it (`vv.environments`).
 
