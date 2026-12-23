@@ -151,7 +151,7 @@
   }
   var recordStore = {};
   /* One published record (`records/<blob>.json`), fetched once:
-     {identity, settings, results}, with the results decoded. */
+     {identity, settings, run, results}, with the results decoded. */
   function fetchRecord(path) {
     if (!recordStore[path]) {
       recordStore[path] = fetch(path)
@@ -160,7 +160,8 @@
           return r.json();
         })
         .then(function (d) {
-          return { identity: d.code_identity || {}, settings: d.settings || {}, results: decodeNp(d.results || {}) };
+          return { identity: d.code_identity || {}, settings: d.settings || {}, run: d.run || {},
+                   results: decodeNp(d.results || {}) };
         });
       recordStore[path].catch(function () { delete recordStore[path]; });
     }

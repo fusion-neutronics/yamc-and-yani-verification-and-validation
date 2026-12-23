@@ -15,12 +15,17 @@ with the shape::
      "settings": {...run parameters...},
      "settings_hash": "...",
      "run": {"date": "2026-11-12T20:41:07+00:00", "host": null,
-             "elapsed_seconds": 812.4},
+             "elapsed_seconds": 812.4, "peak_memory_bytes": 1532518400,
+             "machine": {"cpu": "AMD EPYC 7763 64-Core Processor", "threads": 8}},
      "results": {...numpy arrays JSON-encoded...},
      "data": {...}}                       # optional: which nuclear data files
 
 ``data``, when the runner gives it, says which nuclear data files the result
 was made with (see a runner's ``data_identity``), beyond the library's name.
+
+``run`` says how long the result took, the peak memory of the process that
+made it (on Linux only, see :mod:`vv.usage`) and the machine it ran on, so a
+result's speed and memory are kept beside it.
 
 ``code`` is the name the caller files results under (one code can have several,
 for example one per backend). ``code_identity`` is supplied by the caller and
@@ -186,6 +191,8 @@ def save_record(
     identity: Mapping,
     settings: Optional[Mapping] = None,
     elapsed_seconds: Optional[float] = None,
+    peak_memory_bytes: Optional[int] = None,
+    machine: Optional[Mapping] = None,
     data: Optional[Mapping] = None,
 ) -> Path:
     """Write the record of one result from the build ``identity`` names; return its path.
@@ -211,6 +218,8 @@ def save_record(
             "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
             "host": None,
             "elapsed_seconds": elapsed_seconds,
+            "peak_memory_bytes": peak_memory_bytes,
+            "machine": dict(machine) if machine else None,
         },
         "results": encode(dict(results)),
     }

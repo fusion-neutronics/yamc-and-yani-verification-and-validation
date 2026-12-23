@@ -37,6 +37,12 @@ def test_a_record_describes_itself(tmp_path):
     data = {"processing": "NJOY 2016.78"}
     again = save_record(tmp_path, "lib", "code-a", "Fe56", {"x": 1.0}, identity=_ident("1.2.0+gaaaa", "aaaa"), data=data)
     assert json.loads(again.read_text())["data"] == data
+    assert record["run"]["peak_memory_bytes"] is None and record["run"]["machine"] is None
+    machine = {"cpu": "AMD EPYC 7763 64-Core Processor", "threads": 8}
+    again = save_record(tmp_path, "lib", "code-a", "Fe56", {"x": 1.0}, identity=_ident("1.2.0+gaaaa", "aaaa"),
+                        elapsed_seconds=2.5, peak_memory_bytes=3 << 30, machine=machine)
+    assert json.loads(again.read_text())["run"] | {"date": None} == {
+        "date": None, "host": None, "elapsed_seconds": 2.5, "peak_memory_bytes": 3 << 30, "machine": machine}
 
 
 def test_an_identity_must_name_its_build(tmp_path):
