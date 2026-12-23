@@ -12,7 +12,7 @@ returns, so the comparison never needs to know which code made them::
 and for a depletion model :func:`deplete` returns ``{"densities": [{nuclide:
 atom/b-cm}, ...]}``, the material at the end of each timestep.
 
-:func:`simulate` and :func:`identity` are what ``vv run`` calls (see
+:func:`simulate`, :func:`identity` and :func:`data_identity` are what ``vv run`` calls (see
 :mod:`vv.job`).
 
 A scalar score's mean is a 0-d array, a spectrum's is one value per group, and a
@@ -22,6 +22,7 @@ OpenMC picks each score's estimator as it would alone.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -175,17 +176,19 @@ def run(problem: Problem, cross_sections: Path | str, chain_file: Path | str | N
         with openmc.StatePoint(statepoint) as sp:
             elapsed = sp.runtime["transport"]
             done = {key: sp.get_tally(name=t.name) for key, t in tallies.items()}
+            for t in done.values():  # a tally reads its results lazily, from a file about to be removed
+                t.mean, t.std_dev
 
     by_name = {t.name: t for t in problem.tallies}
 
-    # OpenMC scores per source particle; the spec's results are per unit strength.
-    strength = sum(s.strength for s in problem.sources)
+    # OpenMC already scales its tallies by the sources' total strength, so they are
+    # per unit strength as the spec's results are: a single source of strength 2
+    # scores twice what one of strength 1 does.
 
     def particles_summed(mean, std, tally):
         # One cell or surface, so the bins are particles x groups: sum over the particles.
         n = len(by_name[tally].particles)
-        return (strength * mean.reshape(n, -1).sum(axis=0),
-                strength * np.sqrt((std.reshape(n, -1) ** 2).sum(axis=0)))
+        return mean.reshape(n, -1).sum(axis=0), np.sqrt((std.reshape(n, -1) ** 2).sum(axis=0))
 
     if radionuclides is not None:
         tcf = d1s.time_correction_factors(
@@ -267,6 +270,35 @@ def identity() -> dict:
                                                    re.search(r"Commit hash: (\S+)", out)))
     return {"name": "openmc", "version": version, "commit": commit, "dirty": None, "binary_sha": None,
             "backend": "cpu", "build_id": records.build_id(version, commit, None, None)}
+
+
+DATA_SOURCES = {
+    "endf-b8.1": {
+        "cross_sections": "https://anl.box.com/shared/static/6qr7jezzihkj9p9esl5jn19qgpujyjyz.xz",
+        "cross_sections_archive_sha256": "b7ad59cb4a3d76d8a291326093a98507f8d24b6e6af629116d3f7dc85f83c4cb",
+        "processing": "NJOY 2016.78",
+        "processing_source": "https://openmc.org/data/ (the HDF5 files do not record it)",
+        "chain": "chain_endf_b8.1.xml from the openmc_data 2.4.0 wheel on PyPI, the last release to ship it",
+    },
+}
+"""Where each library's OpenMC data comes from, as its publisher states it.
+
+OpenMC's HDF5 files do not record the NJOY version that made the ACE files
+they were converted from, so it is taken from the page that publishes the
+library. :func:`data_identity` adds the sha256 of the files a run read, so a
+record says what it used even where this does not cover the library.
+"""
+
+
+def _sha256(path: str | None) -> str | None:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if path and Path(path).is_file() else None
+
+
+def data_identity(library: str) -> dict:
+    """The nuclear data a record was made with: its source and the sha256 of the files read."""
+    return {**DATA_SOURCES.get(library, {}),
+            "cross_sections_xml_sha256": _sha256(os.environ.get("VV_CROSS_SECTIONS")),
+            "chain_sha256": _sha256(os.environ.get("VV_CHAIN"))}
 
 
 def simulate(problem: Problem, code: str = "openmc") -> dict:

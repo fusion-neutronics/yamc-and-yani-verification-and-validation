@@ -110,6 +110,13 @@ same problems:
 - **Libraries** are found below `$VV_NUCLEAR_DATA` (default `~/nuclear_data`),
   or at `$VV_NUCLEAR_DATA_<LIBRARY>`; the chain is `chain.xml` there,
   `$VV_CHAIN_<LIBRARY>`, or the one `openmc_data` ships.
+- **OpenMC's references** for `endf-b8.1` use the official
+  [OpenMC library](https://openmc.org/data/) (its thermal-scattering folder is
+  not needed and can be left unpacked) and `chain_endf_b8.1.xml` from the
+  `openmc_data` 2.4.0 wheel, the last release to ship it. The HDF5 files do not
+  record the NJOY version, so `runners/openmc_runner.py` records the one
+  openmc.org states (NJOY 2016.78), with the archive's sha256 and those of the
+  `cross_sections.xml` and chain a run read, in each record's `data`.
 - **A job** (`python -m vv.job`) runs each item a record of this build does not
   already hold, so a stopped run carries on where it stopped. A fixed model
   runs once and files each cell's tallies as that cell's record. A runner that

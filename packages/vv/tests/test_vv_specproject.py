@@ -46,6 +46,9 @@ def identity():
     return {"name": "fake", "version": "1.0", "commit": "abc", "dirty": False, "binary_sha": None,
             "build_id": records.build_id("1.0", "abc", False, None)}
 
+def data_identity(library):
+    return {"library": library, "cross_sections": os.path.basename(os.environ["VV_CROSS_SECTIONS"])}
+
 def simulate(problem, code):
     with open(CALLS, "a") as f:
         f.write(json.dumps([code, problem.item, problem.electron_treatment, os.environ["VV_CROSS_SECTIONS"]]) + "\\n")
@@ -137,6 +140,7 @@ def test_run_files_records_and_a_second_run_reuses_them(project, tmp_path, monke
                                        "fake", "blanket")
     assert list(record["results"]["tallies"]) == ["blanket"] and path.name == "1.0+gabc.json"
     assert record["code_identity"]["version"] == "1.0" and record["run"]["elapsed_seconds"] is not None
+    assert record["data"] == {"library": "endf-b8.1", "cross_sections": "cross_sections.xml"}
     assert record["run"]["machine"] == usage.machine()
     assert (record["run"]["peak_memory_bytes"] or 0) > 0 if usage.can_take_peak() else \
         record["run"]["peak_memory_bytes"] is None

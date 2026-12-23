@@ -17,7 +17,11 @@ with the shape::
      "run": {"date": "2026-11-12T20:41:07+00:00", "host": null,
              "elapsed_seconds": 812.4, "peak_memory_bytes": 1532518400,
              "machine": {"cpu": "AMD EPYC 7763 64-Core Processor", "threads": 8}},
-     "results": {...numpy arrays JSON-encoded...}}
+     "results": {...numpy arrays JSON-encoded...},
+     "data": {...}}                       # optional: which nuclear data files
+
+``data``, when the runner gives it, says which nuclear data files the result
+was made with (see a runner's ``data_identity``), beyond the library's name.
 
 ``run`` says how long the result took, the peak memory of the process that
 made it (on Linux only, see :mod:`vv.usage`) and the machine it ran on, so a
@@ -189,6 +193,7 @@ def save_record(
     elapsed_seconds: Optional[float] = None,
     peak_memory_bytes: Optional[int] = None,
     machine: Optional[Mapping] = None,
+    data: Optional[Mapping] = None,
 ) -> Path:
     """Write the record of one result from the build ``identity`` names; return its path.
 
@@ -218,6 +223,8 @@ def save_record(
         },
         "results": encode(dict(results)),
     }
+    if data:
+        record["data"] = dict(data)
     with path.open("w") as f:
         json.dump(record, f, indent=2)
     return path

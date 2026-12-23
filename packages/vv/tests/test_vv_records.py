@@ -33,6 +33,10 @@ def test_a_record_describes_itself(tmp_path):
     assert record["settings"] == {"particles": 10}
     assert record["settings_hash"] == records.settings_hash({"particles": 10})
     assert record["run"]["elapsed_seconds"] == 2.5 and record["run"]["date"]
+    assert "data" not in record  # only when the runner says which data files it read
+    data = {"processing": "NJOY 2016.78"}
+    again = save_record(tmp_path, "lib", "code-a", "Fe56", {"x": 1.0}, identity=_ident("1.2.0+gaaaa", "aaaa"), data=data)
+    assert json.loads(again.read_text())["data"] == data
     assert record["run"]["peak_memory_bytes"] is None and record["run"]["machine"] is None
     machine = {"cpu": "AMD EPYC 7763 64-Core Processor", "threads": 8}
     again = save_record(tmp_path, "lib", "code-a", "Fe56", {"x": 1.0}, identity=_ident("1.2.0+gaaaa", "aaaa"),

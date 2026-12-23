@@ -7,7 +7,8 @@
 
 The runner module has ``identity()``, the code identity a record stores (with
 its ``build_id``), and ``simulate(problem, code)``, the results of one problem
-in the layout :mod:`vv.grading` reads; the library's data is named by
+in the layout :mod:`vv.grading` reads, and may have ``data_identity(library)``,
+which data files the record says it used; the library's data is named by
 ``VV_CROSS_SECTIONS`` and ``VV_CHAIN``, or for a case model by the problem's
 ``data``. A case model's results gain ``values``, its measured quantity derived
 from them (:mod:`vv.quantities`). A runner that raises :class:`NoData` for an
@@ -49,6 +50,7 @@ def main(argv=None) -> int:
     runner = importlib.import_module(args.runner)
     s = spec.load(args.spec)
     identity = runner.identity()
+    data = runner.data_identity(args.library) if hasattr(runner, "data_identity") else None
     progress.report_plan(args.items, kind=s.item_kind)
     for variant in s.variant_list():
         label = spec.Spec.code_name(args.code, variant)
@@ -81,7 +83,7 @@ def main(argv=None) -> int:
                 records.save_record(args.records, args.library, label, i, cell_results(s, results, i) if s.fixed
                                     else results, identity=identity, settings=problem.settings(),
                                     elapsed_seconds=elapsed, peak_memory_bytes=used.peak_memory_bytes,
-                                    machine=usage.machine())
+                                    machine=usage.machine(), data=data)
                 progress.report_item(label, i, status="computed", seconds=elapsed)
     return 0
 
