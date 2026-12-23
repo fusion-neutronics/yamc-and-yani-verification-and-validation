@@ -35,11 +35,9 @@ jobs:
       - name: Install the vv package
         run: pip install ./packages/vv markdown
 
-      # yamc-and-yani is private, so this repository's own token cannot read
-      # its releases: VV_RELEASES_TOKEN is a token with read access to them.
       - name: Build
         env:
-          GH_TOKEN: ${{ secrets.VV_RELEASES_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: python site/build.py _site
 
       - uses: actions/upload-pages-artifact@v3

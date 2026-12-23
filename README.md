@@ -140,9 +140,6 @@ python site/build.py _site
 The results explorer is `index.html`; each benchmark's set-up and provenance
 is a page under `benchmarks/`, made from its spec and `PROVENANCE.md`.
 
-The workflow reads yamc-and-yani's releases with the `VV_RELEASES_TOKEN`
-secret, a token with read access to that repository's contents.
-
 ## Tests
 
 ```bash
